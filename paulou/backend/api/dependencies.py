@@ -54,12 +54,14 @@ class AppState:
     rate_limiters: dict[str, SlidingWindowLimiter] = field(default_factory=dict)
 
     def warm_up(self) -> None:
-        """Build the free decoder and run one decode (D52): stages are built
-        lazily (D48), so without this the first attempt pays ~12 s.
+        """Build the free decoder and run one decode (D52), then load the TTS
+        model (Kokoro, D69): stages are built lazily (D48), so without this
+        the first attempt pays ~12 s and the first sentence ~40 s on a fresh
+        install (model download).
 
         A failure to BUILD the decoder is fatal (`status: error`). A failure
-        of the warm-up decode itself is logged only: the model is loaded, and
-        real audio may still work.
+        of the warm-up decode, or of the TTS warm-up, is logged only: sentence
+        preparation will try (and report) again on the first real request.
         """
         try:
             with self.decode_lock:
@@ -72,6 +74,13 @@ class AppState:
             logger.exception("free decoder could not be built")
             self.warmup_error = f"{type(exc).__name__}: {exc}"
             return
+        warm_up_tts = getattr(self.pipeline, "warm_up_tts", None)
+        if warm_up_tts is not None:
+            try:
+                warm_up_tts()
+                logger.info("TTS ready")
+            except Exception:
+                logger.exception("TTS warm-up failed (continuing; sentences will retry)")
         self.ready.set()
         logger.info("free decoder ready")
 

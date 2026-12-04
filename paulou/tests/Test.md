@@ -391,6 +391,52 @@ clock, so nothing sleeps.
 
 ---
 
+## Kokoro warm-up (D69)
+
+- `tests/unit/test_pipeline.py::test_warm_up_tts_reaches_the_provider_behind_the_cache`: `PaulouPipeline.warm_up_tts` calls the provider's `warm_up` even behind `CachingTTSProvider` (a cache hit must not stand in for loading the model).
+- `tests/unit/test_pipeline.py::test_warm_up_tts_skips_a_provider_without_warm_up`: edge-tts and stubs have no `warm_up`; nothing happens.
+- `tests/api/test_settings_and_stats.py::test_tts_warm_up_runs_before_ready_and_its_failure_is_not_fatal`: the backend warm-up loads the TTS before `ready`; a TTS failure is logged, not fatal.
+
+---
+
+## `test_kokoro_timing.py`
+
+Tests `word_timings_from_durations` in
+`stages/tts/kokoro_timing.py` (D69). Pure; the phoneme strings are real
+misaki 0.9.4 `EspeakG2P("fr-fr")` output copied into the test, durations
+are made up.
+
+| Test | Purpose | Expected outcome |
+|---|---|---|
+| `test_one_window_per_word_in_order_without_overlap` | Basic mapping. | One window per text word, in order, no overlap. |
+| `test_window_is_the_sum_of_the_word_characters_frames_plus_half_spaces` | Frame arithmetic (start token first, 25 ms frames), space split in half. | "lez" = 100-275 ms with 2 frames per symbol. |
+| `test_consecutive_words_touch`, `test_odd_space_duration_is_split_in_half_frames` | Spaces between words are split, so windows touch. | `end` of a word == `start` of the next. |
+| `test_space_next_to_punctuation_is_a_pause_not_a_transition` | ", " is a pause, not split. | Gap = comma + space frames. |
+| `test_characters_missing_from_vocab_are_skipped_like_the_model_does` | Mirrors `KModel` dropping unknown symbols. | Windows shift by the dropped symbol. |
+| `test_trailing_punctuation_is_not_in_the_word_window` | Pause on "." excluded. | Window covers "pˈɔm" only. |
+| `test_punctuation_only_tokens_get_no_window` | « » ? have no window. | Only letter words returned. |
+| `test_hyphenated_and_elided_words_keep_their_text_token` | "allez-vous", "aujourd'hui". | Text tokens as written. |
+| `test_offset_shifts_every_window_and_clamps_at_zero` | `offset_ms` knob. | Shifted; never negative. |
+| `test_word_count_mismatch_raises`, `test_duration_count_mismatch_raises`, `test_word_with_no_known_phoneme_raises` | Strict policy, like `locate_spans`. | ValueError. |
+
+---
+
+## `test_kokoro_tts.py`
+
+Wiring tests for `KokoroTTSProvider` (`stages/tts/kokoro_tts.py`, D69) with
+a FAKE `kokoro` module in `sys.modules`: no torch, no model, no network.
+
+| Test | Purpose | Expected outcome |
+|---|---|---|
+| `test_synthesize_returns_mp3_and_one_timing_per_word` | Output format. | Decodable MP3 at 24 kHz; one timing per word. |
+| `test_rate_is_passed_as_speed_and_voice_slot_follows_phoneme_length` | Model call arguments. | `speed == rate`; `ref_s = pack[len(phonemes) - 1]`. |
+| `test_model_is_loaded_once_and_lazily` | Lazy loading. | Not loaded at construction; loaded once. |
+| `test_too_long_input_raises_instead_of_truncating` | Context limit. | ValueError "too long". |
+| `test_timing_offset_is_applied` | Offset knob. | Windows shifted. |
+| `test_warm_up_loads_the_model_and_runs_one_synthesis` | Startup warm-up (D69). | Model loaded once; one synthesis; not reloaded after. |
+
+---
+
 ## `test_text_normalization.py`
 
 Tests `normalize_for_speech` in `stages/parsing/text_normalization.py`

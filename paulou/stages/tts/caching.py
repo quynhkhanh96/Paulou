@@ -53,6 +53,12 @@ class CachingTTSProvider:
     def voice(self) -> str:
         return self._provider.voice
 
+    @property
+    def wrapped(self) -> TTSProvider:
+        """The provider behind the cache (for `PaulouPipeline.warm_up_tts`:
+        a warm-up must reach the model, not a cache hit)."""
+        return self._provider
+
     def _cache_key(self, text: str, rate: float) -> str:
         raw = f"{text}|{self._provider.voice}|{rate}"
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()

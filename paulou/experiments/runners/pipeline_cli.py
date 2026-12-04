@@ -1,9 +1,10 @@
 """Manual end-to-end CLI for PaulouPipeline, with REAL components.
 
-Not part of CI (Decision Log D16): it needs network access to the TTS
-service (and GEMINI_API_KEY only if the Gemini parser is configured, D67),
-the spaCy French model, Lexique400.tsv and a downloaded free-phone
-recognizer -- exactly what the stub-based tests/unit/
+Not part of CI (Decision Log D16): it needs the Kokoro TTS model (the
+default since D69; downloaded from Hugging Face on first use, see
+backend/requirements-kokoro.txt) or network access for --tts edge_tts
+(and GEMINI_API_KEY only if the Gemini parser is configured, D67), the spaCy
+French model, Lexique400.tsv and a downloaded free-phone recognizer -- exactly what the stub-based tests/unit/
 test_pipeline.py deliberately avoids. Run it to see the whole pipeline work
 (or fail) on a real sentence.
 
@@ -208,8 +209,8 @@ def build_pipeline(args: argparse.Namespace) -> PaulouPipeline:
         stage_kwargs["g2p"] = {"lexicon": load_lexique400(lexicon_path)}
 
     if args.timing_offset_ms is not None:
-        if config.tts != "edge_tts":
-            raise SystemExit("--timing-offset-ms is only supported for --tts edge_tts.")
+        if config.tts not in ("edge_tts", "kokoro"):
+            raise SystemExit("--timing-offset-ms is only supported for --tts edge_tts or kokoro.")
         stage_kwargs["tts"] = {"timing_offset_ms": args.timing_offset_ms}
 
     phone_stats = load_phone_stats(Path(args.phone_stats)) if args.phone_stats else {}
@@ -354,7 +355,7 @@ def make_parser() -> argparse.ArgumentParser:
     common.add_argument("--lexique-path", default=str(DEFAULT_LEXIQUE_PATH))
     common.add_argument("--tts-cache-dir", default=None)
     common.add_argument("--timing-offset-ms", type=int, default=None,
-                        help="edge_tts only: shift all TTS word timings later by N ms "
+                        help="edge_tts or kokoro: shift all TTS word timings later by N ms "
                              "(see edge_tts_provider.py TIMING note); try 0/50/80 and listen")
     common.add_argument("--hang-dump", type=int, default=None, metavar="SECONDS",
                         help="if still running after SECONDS (repeating), print every "

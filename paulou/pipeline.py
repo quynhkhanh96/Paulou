@@ -58,6 +58,7 @@ _STAGE_MODULES: dict[tuple[str, str], str] = {
     ("g2p", "lexique_espeak"): "stages.chunk_analyzer.g2p.lexique_espeak",
     ("tts", "edge_tts"): "stages.tts.edge_tts_provider",
     ("tts", "azure_neural"): "stages.tts.azure_tts",
+    ("tts", "kokoro"): "stages.tts.kokoro_tts",  # D69, tentative
     ("free_decoder", "wav2vec2_cnam"): "stages.speech_assessment.free_decode.wav2vec2_cnam",
     (
         "free_decoder",
@@ -120,6 +121,19 @@ class PaulouPipeline:
     @cached_property
     def free_decoder(self) -> FreePhoneRecognizer:
         return _build_stage("free_decoder", self.config.free_decoder, **self._kwargs("free_decoder"))
+
+    def warm_up_tts(self) -> None:
+        """Load the TTS model now, if the provider has one to load (Kokoro,
+        D69: ~40 s on the first start, mostly the download). Providers
+        without a `warm_up` method (edge-tts, a network service) are left
+        alone. Goes around the TTS cache, which would otherwise answer the
+        warm-up sentence from disk after the first start."""
+        provider = self.tts
+        if isinstance(provider, CachingTTSProvider):
+            provider = provider.wrapped
+        warm_up = getattr(provider, "warm_up", None)
+        if warm_up is not None:
+            warm_up()
 
     def analyze_sentence(self, text: str) -> Sentence:
         text = normalize_for_speech(text)  # D68

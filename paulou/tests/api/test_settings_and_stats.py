@@ -80,3 +80,27 @@ def test_pipeline_factory_does_not_cache_the_rule_based_parser(tmp_path, monkeyp
 
     assert pipe.config.parser == "rule_based"
     assert pipe.parser_cache_dir is None
+
+
+def test_tts_warm_up_runs_before_ready_and_its_failure_is_not_fatal():
+    # D69: Kokoro is loaded at startup; if that fails, the app still becomes
+    # ready (sentence preparation retries and reports on the first request).
+    from backend.api.dependencies import AppState
+
+    class Decoder:
+        def decode(self, audio):
+            return [], [], []
+
+    class Pipe:
+        free_decoder = Decoder()
+        calls = []
+
+        def warm_up_tts(self):
+            self.calls.append("tts")
+            raise RuntimeError("no network")
+
+    state = AppState(pipeline=Pipe(), settings=Settings(), store=None, calibrated=False)
+    state.warm_up()
+    assert Pipe.calls == ["tts"]
+    assert state.ready.is_set()
+    assert state.warmup_error is None

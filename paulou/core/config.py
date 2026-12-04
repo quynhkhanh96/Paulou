@@ -31,7 +31,9 @@ class PipelineConfig:
     parser: str = "rule_based"  # D67 (reverses D27) -- deterministic, no API key;
     # "gemini" stays registered as an alternative (needs GEMINI_API_KEY)
     g2p: str = "lexique_espeak"  # D30 -- only implementation
-    tts: str = "edge_tts"  # D31 -- 2 registered ("edge_tts", "azure_neural");
-    # edge_tts needs no API key, azure_neural needs AZURE_SPEECH_KEY/REGION
+    tts: str = "kokoro"  # D69 (MVP default since 2026-12-04; was "edge_tts", D31) --
+    # 3 registered: "kokoro" runs locally (backend/requirements-kokoro.txt,
+    # Python < 3.13), "edge_tts" needs network but no key, "azure_neural"
+    # needs AZURE_SPEECH_KEY/REGION
     free_decoder: str = "wav2vec2_cnam"  # D47 -- chosen over "wav2vec2_bofenghuang"
     # via the real canonicalizer-bias comparison, not a placeholder

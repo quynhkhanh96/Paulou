@@ -27,6 +27,8 @@ def build_pipeline(settings: Settings, phone_stats: dict[str, PhoneStats]):
 
     if config.tts == "edge_tts":
         stage_kwargs["tts"] = {"timing_offset_ms": settings.timing_offset_ms}  # D49
+    # kokoro (default, D69): no offset passed -- its windows come from the
+    # model's own durations, offset 0 (kokoro_timing.py).
 
     # D52/D55: only the stochastic, slow LLM parser is cached. The rule-based
     # parser (D67) is deterministic and fast; caching it would only keep

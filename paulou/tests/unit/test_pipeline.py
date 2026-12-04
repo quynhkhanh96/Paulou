@@ -247,3 +247,29 @@ def test_no_parser_cache_dir_leaves_parser_unwrapped():
     pipe = PaulouPipeline(CONFIG, STATS)
 
     assert not isinstance(pipe.parser, CachingSentenceParser)
+
+
+def test_warm_up_tts_reaches_the_provider_behind_the_cache(tmp_path):
+    # D69: the warm-up must load the model, not be answered by the TTS cache.
+    calls = []
+
+    @registry.register("tts", "stub_warm")
+    class WarmTTS:
+        voice = "v"
+
+        def warm_up(self):
+            calls.append("warm_up")
+
+        def synthesize(self, text, rate=1.0):
+            return b"", []
+
+    config = PipelineConfig(parser="stub", g2p="stub", tts="stub_warm", free_decoder="stub")
+    pipe = PaulouPipeline(config, STATS, tts_cache_dir=str(tmp_path))
+    pipe.warm_up_tts()
+    pipe.warm_up_tts()
+    assert calls == ["warm_up", "warm_up"]
+
+
+def test_warm_up_tts_skips_a_provider_without_warm_up():
+    _register_stubs()
+    PaulouPipeline(CONFIG, STATS).warm_up_tts()  # the stub TTS has no warm_up: no error

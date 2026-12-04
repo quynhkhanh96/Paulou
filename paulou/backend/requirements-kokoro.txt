@@ -1,0 +1,15 @@
+# Kokoro-82M, the DEFAULT TTS for MVP (Decision Log D69; registry key
+# "kokoro", stages/tts/kokoro_tts.py). Installed by Dockerfile.backend. Kept
+# in its own file so that a setup on Python >= 3.13 can still run with
+# PipelineConfig.tts = "edge_tts" without it.
+#
+# Requires Python < 3.13 (kokoro 0.9.4 and misaki 0.9.4 declare it).
+# Install the CPU torch wheel FIRST (as for the recognizer, see
+# Dockerfile.backend), otherwise pip pulls the large default torch build.
+# misaki[en] brings phonemizer-fork and espeakng-loader (a bundled espeak-ng,
+# separate from the system espeak-ng the G2P stage calls).
+#
+# Pinned exactly: kokoro_tts.py was written against these versions' source
+# (KModel.__call__ / pred_dur, KPipeline.g2p and load_voice).
+kokoro==0.9.4
+misaki[en]==0.9.4

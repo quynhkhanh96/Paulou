@@ -13,9 +13,12 @@ RUN apt-get update \
 
 WORKDIR /app
 
-COPY backend/requirements.txt backend/requirements.txt
+COPY backend/requirements.txt backend/requirements-kokoro.txt backend/
+# Kokoro (default TTS, D69) needs Python < 3.13: this image is 3.11. Its model
+# and voice are downloaded into HF_HOME (/models, the hf-cache volume) at the
+# first start, not baked in.
 RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu torch \
-    && pip install -r backend/requirements.txt \
+    && pip install -r backend/requirements.txt -r backend/requirements-kokoro.txt \
     && python -m spacy download fr_core_news_sm
 
 COPY core core
