@@ -4,7 +4,11 @@ Preparation is synchronous and slow (analyze ~2.6-13 s + one TTS pass
 ~1 s, D52); the frontend shows a loading state. The normal-speed pass is
 made eagerly, because `locate_spans` (strict, D48) fails on text the TTS
 spells differently (e.g. digits) and that must surface at submit time. The
-slow pass (rate 0.7, D6) is made on first request and kept.
+slow pass (rate 0.7, D6) is started in the background right after
+preparation (D72; one job at a time), so the first "Listen slowly" usually
+finds it ready; a click that comes first waits for the same job (one
+synthesis per speed, `PreparedSentence.reference`). With
+PAULOU_PRECOMPUTE_SLOW=0 it is made on first request only.
 """
 
 import logging
@@ -16,6 +20,7 @@ from backend.api.dependencies import AppState, api_error, get_state, rate_limit
 from backend.api.mappers import normalize_text, sentence_id_for, to_sentence_response
 from backend.api.schemas import SentenceRequest, SentenceResponse
 from backend.api.store import PreparedSentence
+from core.models import ReferenceAudio
 
 logger = logging.getLogger("paulou.api")
 router = APIRouter()
@@ -74,7 +79,26 @@ def create_sentence(body: SentenceRequest, state: AppState = Depends(get_state))
         )
     sentence_id = sentence_id_for(text)
     prepared = state.store.get_or_create(sentence_id, lambda: _prepare(state, text))
+    if state.settings.precompute_slow and not prepared.has_reference("slow"):
+        # D72: synthesize the slow pass now, in the background, so "Listen
+        # slowly" is usually ready by the time the learner clicks it. Not
+        # counted by the rate limit (D71): it is not a request.
+        state.background.submit(_precompute_slow, state, prepared)
     return to_sentence_response(sentence_id, prepared.sentence)
+
+
+def _make_reference(state: AppState, prepared: PreparedSentence, speed: str) -> ReferenceAudio:
+    rate = 1.0 if speed == "normal" else state.settings.slow_rate
+    return state.pipeline.synthesize_reference(prepared.sentence, rate=rate)
+
+
+def _precompute_slow(state: AppState, prepared: PreparedSentence) -> None:
+    """Background job (D72). A failure is only logged: nothing is stored, so
+    the first "Listen slowly" click tries again and reports the error."""
+    try:
+        prepared.reference("slow", lambda: _make_reference(state, prepared, "slow"))
+    except Exception:
+        logger.exception("background slow reference pass failed")
 
 
 @router.get("/sentences/{sentence_id}/audio")
@@ -96,9 +120,7 @@ def get_audio(
 
     def make_reference():
         try:
-            return pipeline.synthesize_reference(
-                prepared.sentence, rate=1.0 if speed == "normal" else state.settings.slow_rate
-            )
+            return _make_reference(state, prepared, speed)
         except Exception:
             logger.exception("synthesize_reference (%s) failed", speed)
             raise api_error(502, "preparation_failed", "Could not generate the audio.")

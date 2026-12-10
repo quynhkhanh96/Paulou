@@ -75,3 +75,38 @@ def test_reference_and_clip_are_made_once():
 def test_capacity_must_be_positive():
     with pytest.raises(ValueError):
         SentenceStore(capacity=0)
+
+
+def test_slow_pass_in_progress_does_not_block_the_normal_pass_or_clips():
+    # D72: the slow pass runs in the background for seconds (Kokoro); clips of
+    # the normal pass must still be served meanwhile.
+    item = _prepared()
+    item.reference("normal", lambda: "N")
+    started, release = threading.Event(), threading.Event()
+
+    def slow_make():
+        started.set()
+        release.wait(timeout=5)
+        return "S"
+
+    worker = threading.Thread(target=lambda: item.reference("slow", slow_make))
+    worker.start()
+    assert started.wait(timeout=5)
+    assert item.reference("normal", lambda: "unused") == "N"
+    assert item.clip(("normal", "chunk", 0), lambda: b"c") == b"c"
+    assert not item.has_reference("slow")
+    release.set()
+    worker.join(timeout=5)
+    assert item.has_reference("slow")
+
+
+def test_failed_reference_is_not_stored_and_is_retried():
+    item = _prepared()
+
+    def fail():
+        raise RuntimeError("tts down")
+
+    with pytest.raises(RuntimeError):
+        item.reference("slow", fail)
+    assert not item.has_reference("slow")
+    assert item.reference("slow", lambda: "S") == "S"

@@ -3,6 +3,7 @@
 import io
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import wave
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -52,6 +53,11 @@ class AppState:
     warmup_error: str | None = None
     # D71: "tts" and "attempt" buckets, built from settings by `build_rate_limiters`.
     rate_limiters: dict[str, SlidingWindowLimiter] = field(default_factory=dict)
+    # D72: background jobs (the slow reference pass). ONE worker: jobs queue
+    # up instead of running several TTS passes at once on the same CPU.
+    background: ThreadPoolExecutor = field(
+        default_factory=lambda: ThreadPoolExecutor(max_workers=1, thread_name_prefix="background")
+    )
 
     def warm_up(self) -> None:
         """Build the free decoder and run one decode (D52), then load the TTS

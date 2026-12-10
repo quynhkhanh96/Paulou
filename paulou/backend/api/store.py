@@ -10,6 +10,9 @@ loses only this store -- the next request for the same sentence is fast.
 Concurrency: FastAPI runs the sync endpoints in a thread pool. Two requests
 for the same sentence id (e.g. a double click) share ONE preparation
 (`get_or_create`), and one slow-pass TTS call (`PreparedSentence.reference`).
+Each speed has its own lock (D72): while the slow pass is being synthesized
+(in the background, or on a click), clips of the normal pass are still served
+at once.
 """
 
 import threading
@@ -26,6 +29,7 @@ class PreparedSentence:
     references: dict[str, ReferenceAudio] = field(default_factory=dict)
     clips: dict[tuple, bytes] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _reference_locks: dict[str, threading.Lock] = field(default_factory=dict, repr=False)
 
     def find_unit(self, unit_id: str) -> PronunciationUnit | None:
         for chunk in self.sentence.chunks:
@@ -35,10 +39,24 @@ class PreparedSentence:
         return None
 
     def reference(self, speed: str, make: Callable[[], ReferenceAudio]) -> ReferenceAudio:
+        """The reference pass for `speed`, made once. Holds only that speed's
+        lock while `make` runs (a TTS call of a few seconds with Kokoro), so
+        the other speed and the clips are not blocked meanwhile. If `make`
+        raises, nothing is stored and the next call tries again."""
         with self._lock:
-            if speed not in self.references:
-                self.references[speed] = make()
-            return self.references[speed]
+            lock = self._reference_locks.setdefault(speed, threading.Lock())
+        with lock:
+            existing = self.references.get(speed)
+            if existing is not None:
+                return existing
+            reference = make()
+            with self._lock:
+                self.references[speed] = reference
+            return reference
+
+    def has_reference(self, speed: str) -> bool:
+        with self._lock:
+            return speed in self.references
 
     def clip(self, key: tuple, make: Callable[[], bytes]) -> bytes:
         with self._lock:

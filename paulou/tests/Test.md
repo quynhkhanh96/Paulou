@@ -391,6 +391,17 @@ clock, so nothing sleeps.
 
 ---
 
+## Background slow pass (D72)
+
+- `tests/api/test_store.py::test_slow_pass_in_progress_does_not_block_the_normal_pass_or_clips`: per-speed locks; while the slow pass is being made, the normal pass and its clips are served at once.
+- `tests/api/test_store.py::test_failed_reference_is_not_stored_and_is_retried`: a failed pass leaves nothing behind; the next call tries again.
+- `tests/api/test_sentences.py::test_slow_pass_is_made_in_the_background_after_preparation`: after `POST /sentences` the slow pass appears without any request; a later slow clip and a repeated POST do not synthesize again (TTS calls = normal, slow).
+- `tests/api/test_sentences.py::test_background_slow_pass_failure_is_retried_on_click`: a background failure is only logged; the first "Listen slowly" request makes the pass.
+- `tests/api/test_settings_and_stats.py::test_precompute_slow_setting`: default on; `PAULOU_PRECOMPUTE_SLOW=0` turns it off.
+- The other API tests run with `precompute_slow=False` (`conftest.py`), so their TTS call counts stay deterministic.
+
+---
+
 ## Kokoro warm-up (D69)
 
 - `tests/unit/test_pipeline.py::test_warm_up_tts_reaches_the_provider_behind_the_cache`: `PaulouPipeline.warm_up_tts` calls the provider's `warm_up` even behind `CachingTTSProvider` (a cache hit must not stand in for loading the model).

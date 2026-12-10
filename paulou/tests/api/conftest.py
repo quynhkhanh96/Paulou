@@ -155,6 +155,9 @@ LETTER_STATS = {c: PhoneStats(mean=0.5, std=0.2, sample_size=1000) for c in "abc
 
 
 def make_client(pipeline=None, calibrated=False, warm_up=True, **settings_kw):
+    # The background slow pass (D72) is off unless a test turns it on, so
+    # tests that count TTS calls stay deterministic.
+    settings_kw.setdefault("precompute_slow", False)
     pipeline = pipeline or StubPipeline(phone_stats=dict(LETTER_STATS) if calibrated else {})
     settings = Settings(**settings_kw)
     app = create_app(pipeline, settings, calibrated=calibrated, warm_up=warm_up)
@@ -168,7 +171,8 @@ def pipeline():
 
 @pytest.fixture
 def client(pipeline):
-    with TestClient(create_app(pipeline, Settings(), calibrated=False, warm_up=True)) as c:
+    settings = Settings(precompute_slow=False)  # background slow pass (D72) tested on its own
+    with TestClient(create_app(pipeline, settings, calibrated=False, warm_up=True)) as c:
         c.app.state.paulou.ready.wait(timeout=5)
         yield c
 

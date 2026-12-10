@@ -104,3 +104,9 @@ def test_tts_warm_up_runs_before_ready_and_its_failure_is_not_fatal():
     assert Pipe.calls == ["tts"]
     assert state.ready.is_set()
     assert state.warmup_error is None
+
+
+def test_precompute_slow_setting():
+    assert Settings().precompute_slow is True
+    assert Settings.from_env({}).precompute_slow is True
+    assert Settings.from_env({"PAULOU_PRECOMPUTE_SLOW": "0"}).precompute_slow is False

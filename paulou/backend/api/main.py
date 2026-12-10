@@ -49,6 +49,7 @@ def create_app(
         else:
             state.ready.set()
         yield
+        state.background.shutdown(wait=False, cancel_futures=True)
 
     app = FastAPI(title="Paulou API", lifespan=lifespan)
     app.state.paulou = state

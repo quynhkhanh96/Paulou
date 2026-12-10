@@ -174,3 +174,49 @@ def test_audio_errors(client, prepared):
     assert both.status_code == 422
     assert client.get(f"/api/sentences/{sid}/audio", params={"speed": "warp"}).status_code == 422
     assert client.get(f"/api/sentences/{sid}/audio", params={"chunk": -1}).status_code == 422
+
+
+def _wait_for(condition, timeout=5.0):
+    import time
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_slow_pass_is_made_in_the_background_after_preparation():
+    # D72: "Listen slowly" should not wait for a TTS pass on its first click.
+    client, pipeline = make_client(precompute_slow=True, warm_up=False)
+    with client:
+        sid = client.post("/api/sentences", json={"text": "Bonjour les petits amis"}).json()["sentence_id"]
+        prepared = client.app.state.paulou.store.get(sid)
+        assert _wait_for(lambda: prepared.has_reference("slow"))
+        response = client.get(f"/api/sentences/{sid}/audio", params={"speed": "slow", "chunk": 0})
+        client.post("/api/sentences", json={"text": "Bonjour les petits amis"})  # same sentence again
+    assert response.status_code == 200
+    assert pipeline.tts_calls == [("Bonjour les petits amis", 1.0), ("Bonjour les petits amis", 0.7)]
+
+
+def test_background_slow_pass_failure_is_retried_on_click():
+    client, pipeline = make_client(precompute_slow=True, warm_up=False)
+    original = pipeline.synthesize_reference
+    failures = []
+
+    def flaky(sentence, rate=1.0):
+        if rate != 1.0 and not failures:
+            failures.append(rate)
+            raise RuntimeError("tts busy")
+        return original(sentence, rate=rate)
+
+    pipeline.synthesize_reference = flaky
+    with client:
+        sid = client.post("/api/sentences", json={"text": "Bonjour les petits amis"}).json()["sentence_id"]
+        assert _wait_for(lambda: failures)
+        prepared = client.app.state.paulou.store.get(sid)
+        assert _wait_for(lambda: not prepared.has_reference("slow"))
+        response = client.get(f"/api/sentences/{sid}/audio", params={"speed": "slow"})
+    assert response.status_code == 200
+    assert prepared.has_reference("slow")

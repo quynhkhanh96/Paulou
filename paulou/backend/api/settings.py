@@ -16,6 +16,9 @@ Environment variables (all optional):
                           audio (default 20 / 200; 0 = off) (D71)
 - PAULOU_ATTEMPT_LIMIT_PER_MINUTE / PAULOU_ATTEMPT_LIMIT_PER_HOUR
                           per-client limits on scoring (default 30 / 300; 0 = off) (D71)
+- PAULOU_PRECOMPUTE_SLOW  "0" to make the slow reference pass only when it is
+                          first requested, as before D72 (default: made in the
+                          background right after a sentence is prepared)
 - PAULOU_TRUST_FORWARDED_FOR  "1" to key rate limits on the rightmost
                           X-Forwarded-For address; only behind one trusted
                           reverse proxy (default off) (D71)
@@ -33,6 +36,7 @@ class Settings:
     phone_stats_path: Path | None = None
     timing_offset_ms: int = 50
     slow_rate: float = 0.7  # D6
+    precompute_slow: bool = True  # D72: slow pass made in the background after preparation
     max_text_chars: int = 300
     max_guide_text_chars: int = 40  # D62: a word or a short phrase, not free text
     max_audio_bytes: int = 15 * 1024 * 1024
@@ -83,4 +87,6 @@ class Settings:
             ),
             trust_forwarded_for=env.get("PAULOU_TRUST_FORWARDED_FOR", "").strip().lower()
             in ("1", "true", "yes"),
+            precompute_slow=env.get("PAULOU_PRECOMPUTE_SLOW", "1").strip().lower()
+            not in ("0", "false", "no"),
         )
