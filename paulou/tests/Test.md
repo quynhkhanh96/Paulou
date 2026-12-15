@@ -402,6 +402,23 @@ clock, so nothing sleeps.
 
 ---
 
+## Lexique400 download at startup (D73)
+
+`tests/api/test_lexique_download.py` — no network: the fetch is a fake that writes a small TSV.
+
+| Test | Purpose | Expected outcome |
+|---|---|---|
+| `test_existing_file_is_kept_and_nothing_is_fetched` | A file already in `data/` is used as is. | Returns False; no fetch; content unchanged. |
+| `test_missing_file_is_downloaded_into_place` | First start: the file is fetched into place, parent folder created. | Returns True; file has the fetched content; no `.part` left. |
+| `test_wrong_content_is_rejected_and_leaves_nothing` | An HTML error page or a moved file is not taken for the lexicon. | `ValueError` naming `3_Phono_IPA`; folder empty. |
+| `test_interrupted_download_leaves_nothing` | A cut connection does not leave a half file that a later start would trust. | Error propagates; folder empty. |
+| `test_settings_auto_download_off_by_default_and_read_from_env` | Off for local setups; `PAULOU_LEXIQUE_AUTO_DOWNLOAD` / `PAULOU_LEXIQUE_URL` read. | Off by default; default URL is lexique.org's `Lexique400.tsv`; env values used. |
+| `test_factory_downloads_before_loading_when_enabled` | `build_pipeline` downloads, then loads the downloaded file. | File exists; `load_lexique400` called with it. |
+| `test_factory_reports_a_failed_download` | A failed download stops startup with a message that says what to do. | `RuntimeError` with the URL and the cause. |
+| `test_factory_does_not_download_when_disabled` | Without the setting, the old error stays, now naming the setting. | No download; `RuntimeError` mentions `PAULOU_LEXIQUE_AUTO_DOWNLOAD`. |
+
+---
+
 ## Kokoro warm-up (D69)
 
 - `tests/unit/test_pipeline.py::test_warm_up_tts_reaches_the_provider_behind_the_cache`: `PaulouPipeline.warm_up_tts` calls the provider's `warm_up` even behind `CachingTTSProvider` (a cache hit must not stand in for loading the model).

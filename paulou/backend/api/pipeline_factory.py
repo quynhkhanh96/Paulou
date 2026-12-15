@@ -18,10 +18,22 @@ def build_pipeline(settings: Settings, phone_stats: dict[str, PhoneStats]):
     if config.g2p == "lexique_espeak":
         from stages.chunk_analyzer.g2p.lexique_espeak import load_lexique400
 
+        if settings.lexique_auto_download:  # D73 (on in docker-compose.yml)
+            from backend.api.lexique_download import ensure_lexique400
+
+            try:
+                ensure_lexique400(settings.lexique_path, settings.lexique_url)
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Could not download Lexique400 from {settings.lexique_url} to "
+                    f"{settings.lexique_path}: {exc}. Put the file there by hand, or set "
+                    "PAULOU_LEXIQUE_URL."
+                ) from exc
         if not settings.lexique_path.exists():
             raise RuntimeError(
                 f"Lexique400 not found at {settings.lexique_path} (git-ignored, download it "
-                "separately -- see SETUP.md; override with PAULOU_LEXIQUE_PATH)."
+                "separately -- see SETUP.md -- or set PAULOU_LEXIQUE_AUTO_DOWNLOAD=1; "
+                "override the location with PAULOU_LEXIQUE_PATH)."
             )
         stage_kwargs["g2p"] = {"lexicon": load_lexique400(settings.lexique_path)}
 

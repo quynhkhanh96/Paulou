@@ -7,6 +7,11 @@ read by the stage implementations themselves (Codebase Conventions,
 
 Environment variables (all optional):
 - PAULOU_LEXIQUE_PATH     Lexique400 file (default data/Lexique400.tsv)
+- PAULOU_LEXIQUE_AUTO_DOWNLOAD  "1" to download Lexique400 into PAULOU_LEXIQUE_PATH
+                          at startup when it is missing (default off; on in
+                          docker-compose.yml) (D73)
+- PAULOU_LEXIQUE_URL      where to download it from (default: lexique.org's
+                          Lexique400.tsv) (D73)
 - PAULOU_CACHE_DIR        parent of the TTS and parser caches (default data/cache)
 - PAULOU_PHONE_STATS_PATH calibration table JSON; unset = placeholder stats (D50/D53)
 - PAULOU_TIMING_OFFSET_MS edge-tts word-timing shift (default 50, D49)
@@ -32,6 +37,8 @@ from pathlib import Path
 @dataclass(frozen=True)
 class Settings:
     lexique_path: Path = Path("data/Lexique400.tsv")
+    lexique_auto_download: bool = False  # D73
+    lexique_url: str = "https://lexique.org/databases/Lexique400/Lexique400.tsv"  # D73
     cache_dir: Path = Path("data/cache")
     phone_stats_path: Path | None = None
     timing_offset_ms: int = 50
@@ -67,6 +74,9 @@ class Settings:
         origins = env.get("PAULOU_CORS_ORIGINS")
         return cls(
             lexique_path=Path(env.get("PAULOU_LEXIQUE_PATH", defaults.lexique_path)),
+            lexique_auto_download=env.get("PAULOU_LEXIQUE_AUTO_DOWNLOAD", "").strip().lower()
+            in ("1", "true", "yes"),
+            lexique_url=env.get("PAULOU_LEXIQUE_URL", "").strip() or defaults.lexique_url,
             cache_dir=Path(env.get("PAULOU_CACHE_DIR", defaults.cache_dir)),
             phone_stats_path=Path(stats) if stats else None,
             timing_offset_ms=int(env.get("PAULOU_TIMING_OFFSET_MS", defaults.timing_offset_ms)),

@@ -591,6 +591,22 @@ Every request to a limited endpoint counts, including one answered from a cache 
 - Making the Kokoro model itself faster on CPU (e.g. an ONNX or quantized build), which would shorten every wait, is deferred post-MVP: it changes how the model runs and needs its audio quality checked again.
 **Status:** Implemented and kept for MVP (Khanh, 2026-12-10). Changes when the slow pass of D6 is made; the slow pass itself (Kokoro at rate 0.7) is unchanged. Re-check the wait on the target hardware (2 vCPU, Roadmap "MVP — next work" latency item).
 
+### D73 — Lexique400 is downloaded by the backend at startup when missing (Docker only)
+**Decision:** When `PAULOU_LEXIQUE_AUTO_DOWNLOAD=1`, `build_pipeline` calls `backend/api/lexique_download.py::ensure_lexique400(path, url)` before loading the lexicon. If the file at `PAULOU_LEXIQUE_PATH` exists, it is used as is. Otherwise `Lexique400.tsv` is fetched directly (not the zip) from `PAULOU_LEXIQUE_URL`, default `https://lexique.org/databases/Lexique400/Lexique400.tsv`. The fetch uses stdlib `urllib` (no new dependency) and writes to `<name>.part` next to the target. The header is checked for `1_Mot` and `3_Phono_IPA`, the two columns `load_lexique400` reads, and the file is then renamed into place. On any failure the partial file is removed and startup stops with a `RuntimeError` naming the URL, the cause, and what to do. `docker-compose.yml` sets the variable, so the file lands in the mounted `./data` folder once. Local setups keep it off and get the old "Lexique400 not found" error, which now names the setting.
+**Rationale:** D70's second release target is `git clone` + `docker compose up` with nothing to download by hand. The 33 MB file is git-ignored (D30) and kept out of the image, so it has to come from somewhere at runtime. A download in Python is testable with a fake fetch, and it sits next to the code that reads the file.
+**Alternatives considered:**
+- Download during `docker build` and bake the file into the image (rejected: a 33 MB layer rebuilt whenever the step's cache is invalidated, and a build that needs lexique.org to be up).
+- An entrypoint shell script with curl (rejected: not testable in pytest, and it duplicates the "where is the file" logic in a second language).
+- Download the zip (`Lexique400.zip`, 49 MB) and extract the TSV (rejected: the TSV is published on its own, and the zip is larger. The zip was updated in May 2026 and the TSV in February 2026, so they may differ, which was not checked).
+- Pin a SHA-256 (rejected for now: a new upstream release would break every first start; the header check catches the likely failures, an error page or a moved file).
+**Tradeoff accepted:**
+- The download happens before uvicorn accepts connections, so `/api/health` is unreachable meanwhile and the UI shows "Connecting to the server…" for the length of a 33 MB download. The download is not retried in-process; `restart: unless-stopped` restarts the container after a failure.
+- The content is only checked by its header: a truncated file with a correct header would be accepted. It would then load with fewer words, and the missing words would fall back to eSpeak.
+- First starts depend on lexique.org being reachable; `PAULOU_LEXIQUE_URL` allows a mirror.
+- Lexique 4 is distributed under CC BY-SA 4.0 according to a third-party mirror's copy of its README; the license was not checked on lexique.org itself. Fetching it at runtime does not redistribute it.
+- Written and tested in the sandbox with a fake fetch only: not yet run in Docker against lexique.org.
+**Status:** Implemented (2026-12-15); to be checked in Docker by Khanh. Resolves Roadmap "MVP — next work" item 3.
+
 ---
 
 ## Engineering / codebase architecture
