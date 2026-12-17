@@ -1,0 +1,26 @@
+# Latency benchmark override (Roadmap "MVP — next work" item 4). Limits the
+# backend to the target hardware and makes every run start cold:
+#   docker compose -f docker-compose.yml -f docker-compose.bench.yml up --build -d
+#   python experiments/runners/benchmark_http.py --note "2 vCPU, 4 GB, <your machine>"
+#   docker compose -f docker-compose.yml -f docker-compose.bench.yml restart backend   # before each new run
+# Change cpuset / thread counts / mem_limit to the host you are considering.
+services:
+  backend:
+    # Two cores, pinned (cpuset) rather than a CPU quota: with a quota, torch
+    # still sees every host core and starts that many threads, which a real
+    # 2 vCPU machine would not do. The thread variables make it match.
+    cpuset: "0,1"
+    mem_limit: 4g
+    tmpfs:
+      - /bench-cache
+    environment:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      # TTS cache on a tmpfs (below): emptied on every restart, so each run
+      # synthesizes every sentence (the ./data cache is left untouched).
+      PAULOU_CACHE_DIR: /bench-cache
+      # D71 limits off: the benchmark sends far more requests than a learner.
+      PAULOU_TTS_LIMIT_PER_MINUTE: "0"
+      PAULOU_TTS_LIMIT_PER_HOUR: "0"
+      PAULOU_ATTEMPT_LIMIT_PER_MINUTE: "0"
+      PAULOU_ATTEMPT_LIMIT_PER_HOUR: "0"

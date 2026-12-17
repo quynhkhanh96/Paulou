@@ -131,6 +131,25 @@ to that file's import list) or `build("free_decoder", ...)` will raise
 `KeyError` — see D45's Tradeoff note on why this is needed (no
 `pipeline.py` exists yet to import implementations centrally).
 
+## `runners/benchmark_http.py` — end-to-end latency on the target CPU
+
+Times what a learner waits for, through the HTTP API of a running backend
+(Roadmap "MVP — next work" item 4): sentence preparation, the wait for the
+background slow pass (D72), preparation while another slow pass runs,
+scoring of chunk clips and whole sentences (the reference audio is scored,
+as in `benchmark_latency.py`), and 2 / 4 clients scoring at once. Standard
+library only, so it runs from the host. `docker-compose.bench.yml` pins the
+backend to 2 cores with 2 torch threads and 4 GB, turns the rate limits off
+(D71), and keeps the TTS cache on a tmpfs so every restart starts cold:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.bench.yml up --build -d
+python experiments/runners/benchmark_http.py --note "2 cores pinned, 4 GB, <machine>"
+docker compose -f docker-compose.yml -f docker-compose.bench.yml restart backend   # before the next run
+```
+
+Writes `experiments/results/latency_http/latency_http_<time>.json` and `.md`.
+
 ## What gets committed
 
 - `experiments/diagnostic_set/*.onnx`, `*.onnx.json` — **git-ignored**.

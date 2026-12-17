@@ -47,6 +47,7 @@ def test_double_submit_in_parallel_shares_one_preparation():
     client, _ = make_client(pipeline)
     with client:
         client.app.state.paulou.ready.wait(timeout=5)
+        pipeline.analyze_calls.clear()  # drop the warm-up analysis
         results = []
         threads = [
             threading.Thread(

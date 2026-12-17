@@ -99,9 +99,36 @@ def test_tts_warm_up_runs_before_ready_and_its_failure_is_not_fatal():
             self.calls.append("tts")
             raise RuntimeError("no network")
 
+        def analyze_sentence(self, text):
+            self.calls.append("analyze")
+
     state = AppState(pipeline=Pipe(), settings=Settings(), store=None, calibrated=False)
     state.warm_up()
-    assert Pipe.calls == ["tts"]
+    assert Pipe.calls == ["tts", "analyze"]
+    assert state.ready.is_set()
+    assert state.warmup_error is None
+
+
+def test_analysis_warm_up_runs_before_ready_and_its_failure_is_not_fatal():
+    # spaCy/G2P load lazily on the first analysis (~6 s on 2 cores,
+    # benchmark_http 2026-12-17); the warm-up pays it before `ready`.
+    from backend.api.dependencies import WARM_UP_SENTENCE, AppState
+
+    class Decoder:
+        def decode(self, audio):
+            return [], [], []
+
+    class Pipe:
+        free_decoder = Decoder()
+        texts = []
+
+        def analyze_sentence(self, text):
+            self.texts.append(text)
+            raise OSError("spaCy model missing")
+
+    state = AppState(pipeline=Pipe(), settings=Settings(), store=None, calibrated=False)
+    state.warm_up()
+    assert Pipe.texts == [WARM_UP_SENTENCE]
     assert state.ready.is_set()
     assert state.warmup_error is None
 

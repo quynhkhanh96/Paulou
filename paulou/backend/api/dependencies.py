@@ -19,6 +19,8 @@ if TYPE_CHECKING:  # typing only: importing pipeline pulls spaCy in at import ti
 
 logger = logging.getLogger("paulou.api")
 
+WARM_UP_SENTENCE = "Les enfants ont acheté des pommes."  # short; touches POS, liaison, G2P
+
 
 def api_error(
     status: int, code: str, message: str, headers: dict[str, str] | None = None
@@ -60,10 +62,11 @@ class AppState:
     )
 
     def warm_up(self) -> None:
-        """Build the free decoder and run one decode (D52), then load the TTS
-        model (Kokoro, D69): stages are built lazily (D48), so without this
-        the first attempt pays ~12 s and the first sentence ~40 s on a fresh
-        install (model download).
+        """Build the free decoder and run one decode (D52), load the TTS
+        model (Kokoro, D69), then analyse one sentence (spaCy and G2P):
+        stages are built lazily (D48), so without this the first attempt pays
+        ~12 s and the first sentence ~40 s on a fresh install (model
+        download), or ~6 s more than later ones once the models are cached.
 
         A failure to BUILD the decoder is fatal (`status: error`). A failure
         of the warm-up decode, or of the TTS warm-up, is logged only: sentence
@@ -87,6 +90,15 @@ class AppState:
                 logger.info("TTS ready")
             except Exception:
                 logger.exception("TTS warm-up failed (continuing; sentences will retry)")
+        # spaCy (POS tagging, D26/D67), num2words and the G2P load lazily on
+        # the first analysis: measured ~6 s extra on the first sentence on 2
+        # cores (benchmark_http, 2026-12-17). Analyse one short sentence here
+        # so the first learner does not pay it. Not fatal.
+        try:
+            self.pipeline.analyze_sentence(WARM_UP_SENTENCE)
+            logger.info("sentence analysis ready")
+        except Exception:
+            logger.exception("analysis warm-up failed (continuing; sentences will retry)")
         self.ready.set()
         logger.info("free decoder ready")
 

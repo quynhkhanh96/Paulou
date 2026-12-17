@@ -174,6 +174,7 @@ def client(pipeline):
     settings = Settings(precompute_slow=False)  # background slow pass (D72) tested on its own
     with TestClient(create_app(pipeline, settings, calibrated=False, warm_up=True)) as c:
         c.app.state.paulou.ready.wait(timeout=5)
+        pipeline.analyze_calls.clear()  # drop the warm-up analysis; tests count their own calls
         yield c
 
 

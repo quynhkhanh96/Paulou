@@ -402,6 +402,19 @@ clock, so nothing sleeps.
 
 ---
 
+## `test_benchmark_http.py`
+
+Pure helpers of `experiments/runners/benchmark_http.py` (Roadmap "MVP — next work" item 4). The HTTP flow itself was dry-run against the stub app, not tested in pytest.
+
+| Test | Purpose | Expected outcome |
+|---|---|---|
+| `test_summarize_reports_median_p90_and_max` | Same p90 convention as `benchmark_latency.summarize`. | Exact values on 10 and 1 samples. |
+| `test_multipart_body_parses_back_into_fields_and_file` | The hand-written multipart encoder (no `requests` on the host) is valid. | Parsed back: both fields and the binary file intact. |
+| `test_sentence_lists_are_all_distinct` | A repeated sentence would be served from the store or TTS cache and hide the cost. | No duplicates across the lists. |
+| `test_format_report_has_one_row_per_series_with_data` | The markdown report. | Note shown; one row per non-empty series; per-sentence row. |
+
+---
+
 ## Lexique400 download at startup (D73)
 
 `tests/api/test_lexique_download.py` — no network: the fetch is a fake that writes a small TSV.
@@ -424,6 +437,7 @@ clock, so nothing sleeps.
 - `tests/unit/test_pipeline.py::test_warm_up_tts_reaches_the_provider_behind_the_cache`: `PaulouPipeline.warm_up_tts` calls the provider's `warm_up` even behind `CachingTTSProvider` (a cache hit must not stand in for loading the model).
 - `tests/unit/test_pipeline.py::test_warm_up_tts_skips_a_provider_without_warm_up`: edge-tts and stubs have no `warm_up`; nothing happens.
 - `tests/api/test_settings_and_stats.py::test_tts_warm_up_runs_before_ready_and_its_failure_is_not_fatal`: the backend warm-up loads the TTS before `ready`; a TTS failure is logged, not fatal.
+- `tests/api/test_settings_and_stats.py::test_analysis_warm_up_runs_before_ready_and_its_failure_is_not_fatal` (D74): the warm-up also analyses `WARM_UP_SENTENCE` (spaCy, G2P) before `ready`; a failure is logged, not fatal. The `client` fixture and `test_double_submit_in_parallel_shares_one_preparation` clear that call from `analyze_calls`.
 
 ---
 

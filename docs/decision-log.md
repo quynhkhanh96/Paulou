@@ -604,8 +604,27 @@ Every request to a limited endpoint counts, including one answered from a cache 
 - The content is only checked by its header: a truncated file with a correct header would be accepted. It would then load with fewer words, and the missing words would fall back to eSpeak.
 - First starts depend on lexique.org being reachable; `PAULOU_LEXIQUE_URL` allows a mirror.
 - Lexique 4 is distributed under CC BY-SA 4.0 according to a third-party mirror's copy of its README; the license was not checked on lexique.org itself. Fetching it at runtime does not redistribute it.
-- Written and tested in the sandbox with a fake fetch only: not yet run in Docker against lexique.org.
-**Status:** Implemented (2026-12-15); to be checked in Docker by Khanh. Resolves Roadmap "MVP — next work" item 3.
+- The tests use a fake fetch only; the real download from lexique.org was checked by hand in Docker (Khanh, 2026-12-16).
+**Status:** Implemented (2026-12-15); checked in Docker by Khanh (2026-12-16). Resolves Roadmap "MVP — next work" item 3.
+
+### D74 — Latency on 2 cores is acceptable for MVP: no global scoring queue limit; the warm-up also analyses one sentence
+**Decision:** Measured end to end through the HTTP API with `experiments/runners/benchmark_http.py` and `docker-compose.bench.yml`. The backend was pinned to 2 cores with 2 torch threads and 4 GB, on Khanh's laptop (2026-12-17); results are in `experiments/results/latency_http/RESULTS.md`. Two consequences:
+1. **No global queue limit or timeout on scoring for MVP.** The question was left open in D71. Decodes stay serialized by `decode_lock` with no cap; the per-client limits of D71 stay as they are.
+2. **The startup warm-up analyses one sentence** (`WARM_UP_SENTENCE`, in `AppState.warm_up` after the TTS warm-up, before `ready`; a failure is logged, not fatal). spaCy, the G2P and num2words load lazily on the first analysis, so the first sentence after startup took 8.75 s instead of ~2.5 s.
+**Rationale:**
+- Preparation takes 2-5.3 s (it grows with length) and scoring takes 0.44 s per chunk and 0.78 s per whole sentence (median). Both are within what the UI's loading states already cover (D52).
+- With 4 clients scoring at the same instant, the worst wait was 5.5 s. Expected early traffic is a handful of learners, and a 4-way collision within one second is rare at that scale. A queue cap would turn those rare waits into errors.
+- The first-sentence cost is paid by the first learner after every restart. On a host that sleeps when idle, that is the first learner of every session, and moving the cost to startup is free.
+**Alternatives considered:**
+- A queue cap, e.g. 503 "busy" when more than N decodes wait (deferred: no evidence it is needed; revisit with real traffic).
+- A request timeout on scoring (deferred, same reason).
+- A second worker process (rejected: one model in memory per process; the rate limiter and the sentence store are per process, D53/D71).
+**Tradeoff accepted:**
+- Measured on a laptop, not on a cloud vCPU. A shared vCPU may be slower than a pinned laptop core, so re-run the benchmark once on the chosen host.
+- Memory use was not measured.
+- A sentence prepared while another sentence's slow pass runs takes about twice as long (~5 s), and "Listen slowly" right after preparation can wait up to 8 s on long sentences. Both come from D69/D72 (one synthesis at a time) and are accepted.
+- The analysis warm-up adds a few seconds before `ready`. Re-measured by Khanh after the change (2026-12-17): the first sentence takes 1.77 s instead of 8.75 s; the other series are unchanged within noise.
+**Status:** Draft (2026-12-17). The warm-up change is implemented and confirmed by the re-measure. Closes the measurement part of Roadmap "MVP — next work" item 4; the host choice is still open.
 
 ---
 
