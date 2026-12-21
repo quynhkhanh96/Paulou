@@ -61,6 +61,13 @@ def create_app(
     )
     for router in (health.router, sentences.router, attempts.router, guide.router):
         app.include_router(router, prefix="/api")
+    if settings.static_dir is not None:
+        # D75: one container (Hugging Face Space) -- this app also serves the
+        # built frontend. Mounted last, so /api/* always reaches the routers.
+        # With docker compose, nginx serves the frontend and this stays unset.
+        from fastapi.staticfiles import StaticFiles
+
+        app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="frontend")
     return app
 
 

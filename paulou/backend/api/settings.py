@@ -24,6 +24,9 @@ Environment variables (all optional):
 - PAULOU_PRECOMPUTE_SLOW  "0" to make the slow reference pass only when it is
                           first requested, as before D72 (default: made in the
                           background right after a sentence is prepared)
+- PAULOU_STATIC_DIR       built frontend (index.html + assets) to serve at "/"
+                          from this app; unset = API only, as with docker compose,
+                          where nginx serves the frontend (D75, Hugging Face Space)
 - PAULOU_TRUST_FORWARDED_FOR  "1" to key rate limits on the rightmost
                           X-Forwarded-For address; only behind one trusted
                           reverse proxy (default off) (D71)
@@ -57,6 +60,7 @@ class Settings:
     attempt_limit_per_minute: int = 30
     attempt_limit_per_hour: int = 300
     trust_forwarded_for: bool = False
+    static_dir: Path | None = None  # D75: single-container deployment
 
     @property
     def tts_cache_dir(self) -> Path:
@@ -99,4 +103,5 @@ class Settings:
             in ("1", "true", "yes"),
             precompute_slow=env.get("PAULOU_PRECOMPUTE_SLOW", "1").strip().lower()
             not in ("0", "false", "no"),
+            static_dir=Path(env["PAULOU_STATIC_DIR"]) if env.get("PAULOU_STATIC_DIR") else None,
         )

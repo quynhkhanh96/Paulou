@@ -415,6 +415,23 @@ Pure helpers of `experiments/runners/benchmark_http.py` (Roadmap "MVP — next w
 
 ---
 
+## Hugging Face Space deployment (D75)
+
+`tests/api/test_space_deployment.py` — no Docker, no network. The image itself (`space/Dockerfile`) is not built by the tests.
+
+| Test | Purpose | Expected outcome |
+|---|---|---|
+| `test_static_frontend_is_served_next_to_the_api` | With `static_dir`, the backend serves the built frontend and the API still answers. | `/` and `/assets/...` served; `/api/health` is JSON; a sentence prepares. |
+| `test_without_static_dir_the_app_serves_the_api_only` | docker compose (nginx serves the frontend) is unchanged. | `/` is 404; `/api/health` is 200. |
+| `test_static_dir_setting` | `PAULOU_STATIC_DIR` read; unset by default. | None by default; path when set. |
+| `test_prefetch_loads_every_model_in_the_warm_up_order` | The build-time prefetch goes through the same steps as the startup warm-up. | decode, TTS warm-up, analysis of `WARM_UP_SENTENCE`. |
+| `test_prefetch_fails_the_build_when_a_model_cannot_be_fetched` | A build that could not fetch a model must fail (unlike the runtime warm-up). | The error propagates. |
+| `test_plan_copies_the_app_and_the_space_files_only` | `space/sync_to_space.py` copies the app, not `node_modules`, `dist`, `e2e`, caches, tests or data. | Exact list of destinations, with `Dockerfile` and `README.md` at the root. |
+| `test_sync_replaces_old_app_files_and_keeps_git_files` | Files deleted in the repo disappear from the Space; `.git` and `.gitattributes` are kept. | Old file gone; `.gitattributes` unchanged. |
+| `test_sync_refuses_a_folder_that_is_not_a_git_clone` | A typo in the path cannot fill a random folder. | `FileNotFoundError`. |
+
+---
+
 ## Lexique400 download at startup (D73)
 
 `tests/api/test_lexique_download.py` — no network: the fetch is a fake that writes a small TSV.
