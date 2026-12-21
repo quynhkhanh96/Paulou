@@ -9,11 +9,13 @@ development keeps using `docker-compose.yml`.
 
 1. On huggingface.co: New Space → SDK **Docker** (blank template), hardware
    **CPU Basic**, visibility **Private** until the app is ready to share.
-2. Clone it next to the package directory and copy the app in:
+2. Clone it OUTSIDE the GitHub repository (here: next to the repository root,
+   two levels up from the package directory), then copy the app in, running
+   from the package directory:
    ```bash
-   git clone https://huggingface.co/spaces/<user>/<space> ../paulou-space
-   python space/sync_to_space.py ../paulou-space
-   cd ../paulou-space
+   git clone https://huggingface.co/spaces/<user>/<space> ../../paulou-space
+   python space/sync_to_space.py ../../paulou-space
+   cd ../../paulou-space
    git add -A && git commit -m "Deploy Paulou" && git push
    ```
    Pushing asks for a Hugging Face access token with write access as the password.

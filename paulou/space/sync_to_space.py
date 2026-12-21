@@ -3,11 +3,12 @@
 The Space repo needs `Dockerfile` and `README.md` (with the Space metadata)
 at its root, next to the code. This script, run from the package directory,
 replaces the app files in the clone and leaves everything else (.git,
-.gitattributes) alone. It does not commit or push.
+.gitattributes) alone. It does not commit or push. Keep the clone outside
+the GitHub repository, so it is never committed there.
 
-    git clone https://huggingface.co/spaces/<user>/<space> ../paulou-space
-    python space/sync_to_space.py ../paulou-space
-    cd ../paulou-space && git add -A && git commit -m "Update app" && git push
+    git clone https://huggingface.co/spaces/<user>/<space> ../../paulou-space
+    python space/sync_to_space.py ../../paulou-space
+    cd ../../paulou-space && git add -A && git commit -m "Update app" && git push
 
 Standard library only.
 """
