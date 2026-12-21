@@ -2,8 +2,9 @@
 # pyproject.toml yet, see Roadmap "Packaging"). torch is installed separately
 # (CPU wheel, see Dockerfile.backend / docs/web_app.md). Versions are lower
 # bounds taken from a working dev environment; google-genai is the version the
-# parser was verified against (D27 note in gemini_parser.py). Pin exact versions
-# once a lock file exists.
+# parser was verified against (D27 note in gemini_parser.py). The Docker images
+# also apply backend/constraints.txt (exact torch / transformers / spacy).
+# Pin exact versions once a lock file exists.
 fastapi>=0.115
 uvicorn>=0.30
 python-multipart>=0.0.9

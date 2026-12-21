@@ -29,9 +29,9 @@ ENV HOME=/home/user \
     HF_HOME=/home/user/.cache/huggingface
 WORKDIR /home/user/app
 
-COPY --chown=user backend/requirements.txt backend/requirements-kokoro.txt backend/
-RUN pip install --user --extra-index-url https://download.pytorch.org/whl/cpu torch \
-    && pip install --user -r backend/requirements.txt -r backend/requirements-kokoro.txt \
+COPY --chown=user backend/requirements.txt backend/requirements-kokoro.txt backend/constraints.txt backend/
+RUN pip install --user --extra-index-url https://download.pytorch.org/whl/cpu torch -c backend/constraints.txt \
+    && pip install --user -r backend/requirements.txt -r backend/requirements-kokoro.txt -c backend/constraints.txt \
     && python -m spacy download fr_core_news_sm
 
 COPY --chown=user core core

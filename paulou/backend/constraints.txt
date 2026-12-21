@@ -1,0 +1,13 @@
+# Exact versions of the packages that broke, or could break, a fresh Docker
+# build when a new release came out. Taken from the local backend image that
+# works (built 2026-12-04, checked by Khanh 2026-12-21). Used with `-c` by
+# Dockerfile.backend and space/Dockerfile; requirements*.txt keep their lower
+# bounds for local setups.
+#
+# torch 2.16.0 (latest on 2026-12-21) has no torch.jit.script, which
+# spacy-curated-transformers (pulled in by misaki[en], Kokoro's G2P) uses at
+# import: `python -m spacy download` failed on the first Space build.
+# Change these only together with a rebuild and a check of the app.
+torch==2.15.0
+transformers==5.26.0
+spacy==3.8.18
