@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Mascot } from "./Mascot";
 
 export function Loading({ onCancel }: { onCancel: () => void }) {
   const [seconds, setSeconds] = useState(0);
@@ -7,8 +8,8 @@ export function Loading({ onCancel }: { onCancel: () => void }) {
     return () => window.clearInterval(timer);
   }, []);
   return (
-    <section className="glass loading" role="status" aria-live="polite">
-      <div className="orb" aria-hidden="true" />
+    <section className="panel loading" role="status" aria-live="polite">
+      <Mascot listening className="loading-mascot" />
       <h2>Preparing your sentence</h2>
       <p>
         Splitting it into rhythm groups and recording a reference voice. Short sentences take a few seconds, longer

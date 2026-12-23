@@ -7,6 +7,7 @@ import { FindingText, TEXT, UnitGoodText } from "./learnerText";
 import { PlayButton } from "./PlayButton";
 import { TrackChanges, TrackLegend } from "./TrackChanges";
 import type { Attempt, Sentence } from "./types";
+import { Words } from "./Words";
 
 // Learner result view (Decision Log D63): one score line, "Needs fixing" before
 // "You did well", then one chip per word. A chip opens its card in place with
@@ -65,7 +66,7 @@ export function LearnerResults({ attempt, sentence, recording, recordingUrl }: P
     <section className="results" aria-label="Result">
       {recordingUrl && (
         <div className="own-recording">
-          <span aria-hidden="true">🎧</span>
+          <span>Your recording</span>
           <audio controls src={recordingUrl} aria-label="Your recording" />
         </div>
       )}
@@ -179,7 +180,9 @@ function WordChip({
         aria-controls={open ? cardId : undefined}
         onClick={onToggle}
       >
-        <span lang="fr">{view.label}</span>
+        <span className="wchip-words" lang="fr">
+          <Words unit={view.unit} />
+        </span>
         <span className="badge">{badge}</span>
       </button>
       {card}
@@ -203,8 +206,8 @@ function WordCard({
   return (
     <section className="wcard" id={id} aria-label={`Details: ${view.label}`}>
       <div className="wcard-head">
-        <span className="eyebrow">
-          <span lang="fr">{view.label}</span> · <span className="ipa">/{view.unit.ipa}/</span>
+        <span className="wcard-title">
+          <span lang="fr">{view.label}</span> <span className="ipa">/{view.unit.ipa}/</span>
         </span>
         <span className="audio">
           <PlayButton src={audioUrl(sentenceId, "normal", { kind: "unit", unitId: view.unit.id })} label={TEXT.hearModel} />

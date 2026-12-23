@@ -1,3 +1,4 @@
+import { unitText } from "./unitText";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, audioUrl, createAttempt } from "./api";
 import { PlayButton } from "./PlayButton";
@@ -6,6 +7,7 @@ import { LearnerResults } from "./LearnerResults";
 import { panelId, tabId, Tabs } from "./Tabs";
 import type { Attempt, Health, Sentence, Target } from "./types";
 import { useRecorder } from "./useRecorder";
+import { Words } from "./Words";
 
 interface Props {
   sentence: Sentence;
@@ -88,7 +90,7 @@ export function Practice({ sentence, health, onExpired }: Props) {
 
   return (
     <div className="practice">
-      <section className="glass sentence-card">
+      <section className="sentence-card">
         <p className="sentence-text" lang="fr">
           {sentence.text}
         </p>
@@ -117,7 +119,7 @@ export function Practice({ sentence, health, onExpired }: Props) {
       />
 
       <section
-        className="glass tab-panel"
+        className="panel tab-panel"
         role="tabpanel"
         id={panelId("practice", tab)}
         aria-labelledby={tabId("practice", tab)}
@@ -126,6 +128,9 @@ export function Practice({ sentence, health, onExpired }: Props) {
           <PlayButton src={audioUrl(sentence.sentence_id, "normal", clipTarget)} label="Listen" emoji="🔊" />
           <PlayButton src={audioUrl(sentence.sentence_id, "slow", clipTarget)} label="Listen slowly" emoji="🐢" />
         </div>
+        <p className="note listen-note">
+          For a long sentence, "Listen slowly" can take a few seconds to start the first time.
+        </p>
 
         {wholeSentence ? (
           <p className="note">
@@ -145,7 +150,7 @@ export function Practice({ sentence, health, onExpired }: Props) {
               aria-pressed={u.id === unitId}
             >
               <span className="unit-words" lang="fr">
-                {u.words.join(" ")}
+                <Words unit={u} />
               </span>
               <span className="unit-ipa">/{u.ipa}/</span>
               {UNIT_KIND[u.type] && (
@@ -174,7 +179,7 @@ export function Practice({ sentence, health, onExpired }: Props) {
           busy={busy}
           onStart={() => void recorder.start()}
           onStop={() => void stopAndScore()}
-          idleLabel={wholeSentence ? "Record the whole sentence" : unit ? `Record "${unit.words.join(" ")}"` : "Record this chunk"}
+          idleLabel={wholeSentence ? "Record the whole sentence" : unit ? `Record "${unitText(unit)}"` : "Record this chunk"}
         />
 
         {error && (

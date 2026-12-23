@@ -2,6 +2,7 @@
 // the sentence and the ops the API returned and compute what to show. No
 // alignment here (the backend did it, D38) and no wording (learnerText.tsx).
 
+import { unitText } from "./unitText";
 import { isHardSound } from "./learnerData";
 import type { Op, Sentence, Unit, UnitResult } from "./types";
 
@@ -52,7 +53,7 @@ const MAX_PER_BOX = 2;
 const MAX_HARD_NOTES = 3;
 const MAX_WORD_NAMES = 3;
 
-export const unitLabel = (unit: Unit) => unit.words.join(" ");
+export const unitLabel = (unit: Unit) => unitText(unit);
 
 function viewOf(unit: Unit, chunkIndex: number, result: UnitResult): UnitView {
   const problems: Problem[] = [];

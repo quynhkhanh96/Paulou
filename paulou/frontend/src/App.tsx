@@ -2,6 +2,7 @@ import { FormEvent, useRef, useState } from "react";
 import { ApiError, createSentence } from "./api";
 import { Loading } from "./Loading";
 import { Guide } from "./Guide";
+import { Mascot } from "./Mascot";
 import { Practice } from "./Practice";
 import { panelId, tabId, Tabs } from "./Tabs";
 import type { Sentence } from "./types";
@@ -48,6 +49,7 @@ export function App() {
 
   return (
     <main className="app">
+      <div className="masthead">
       <header className="top">
         <h1>Paulou</h1>
         <p className="tagline">Practice any French sentence, one rhythm group at a time.</p>
@@ -66,6 +68,8 @@ export function App() {
           { id: "guide", label: "Pronunciation guide" },
         ]}
       />
+      <Mascot className="masthead-mascot" />
+      </div>
 
       {/* Both panels stay mounted: switching to the guide must not lose a
           recording or a result (D60). */}
@@ -85,7 +89,7 @@ export function App() {
           />
         </>
       ) : (
-        <form className="glass input-card" onSubmit={submit}>
+        <form className="panel input-card" onSubmit={submit}>
           <label htmlFor="sentence">Which sentence do you want to say?</label>
           <textarea
             id="sentence"
@@ -105,7 +109,7 @@ export function App() {
               ))}
             </div>
             <button type="submit" className="btn btn-primary" disabled={!text.trim()}>
-              <span aria-hidden="true">✨</span> Prepare
+              Prepare
             </button>
           </div>
           {error && (

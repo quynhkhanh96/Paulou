@@ -8,7 +8,7 @@ import type { Op } from "./types";
 //   far substitution    red-orange highlight, wavy underline, the heard sound above
 //   missing             dashed purple frame, struck through
 //   extra               blue pill "+x" over a ‸ caret between two sounds
-//   correct             teal text
+//   correct             green text
 
 type Token =
   | { kind: "single"; op: Op }

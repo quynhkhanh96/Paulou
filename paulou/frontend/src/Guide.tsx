@@ -4,7 +4,7 @@ import { PlayButton } from "./PlayButton";
 
 function SoundCard({ sound }: { sound: Sound }) {
   return (
-    <article className="glass sound">
+    <article className="panel sound">
       <h3 className={`sound-symbol ${sound.symbol.startsWith("/") ? "" : "is-label"}`} lang="fr">
         {sound.symbol}
       </h3>
@@ -39,7 +39,7 @@ export function Guide() {
   };
   return (
     <div className="guide">
-      <section className="glass guide-intro">
+      <section className="panel guide-intro">
         <h2>Pronunciation guide</h2>
         <p>
           The sounds of standard (Parisian) French, with how to make each one and examples. Sounds are written in IPA

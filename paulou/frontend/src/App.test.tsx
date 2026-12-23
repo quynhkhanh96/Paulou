@@ -73,6 +73,13 @@ describe("App", () => {
     expect(screen.getByLabelText(/which sentence/i)).toHaveValue("Bonjour les amis");
   });
 
+  it("warns that the first slow playback of a long sentence can take a moment", async () => {
+    mocked.createSentence.mockResolvedValue(SENTENCE);
+    await prepareSentence();
+    expect(await screen.findByRole("button", { name: "Listen slowly" })).toBeInTheDocument();
+    expect(screen.getByText(/can take a few seconds to start the first time/i)).toBeInTheDocument();
+  });
+
   it("cancelling the preparation returns to the form", async () => {
     mocked.createSentence.mockReturnValue(new Promise(() => {}));
     const user = await prepareSentence();
