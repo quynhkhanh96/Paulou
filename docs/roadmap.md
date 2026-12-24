@@ -17,7 +17,7 @@ What it is not yet: its answer quality (chunking, liaison, schwa, close/far soun
 ## Next — around the launch
 
 1. **Demo video**, added to the README after "How it works for a learner".
-2. **Remaining docs** (list under "Documentation" below). README, `LICENSE`, `CONTRIBUTING.md`, `SETUP.md`, `requirements-dev.txt`, `docs/web_app.md`, `docs/pipeline_cli.md` and the Codebase Conventions were updated on 2026-12-24.
+2. **Remaining docs** (list under "Documentation" below). README, `LICENSE`, `CONTRIBUTING.md`, `SETUP.md`, `requirements-dev.txt`, `docs/web_app.md`, `docs/pipeline_cli.md`, the Codebase Conventions and the Architecture Spec were updated on 2026-12-24.
 3. **Browser check.** Chrome works on a laptop and a phone (2026-12-24). Safari and Firefox are still untested (D56); once they are, update the browser line in the README and in `space/README.md`.
 4. **"Hear yourself" timing by ear** with the real model: does the cut match the word (D65)? Same check for the reference clips of about 5 sentences (D69): `python -m experiments.runners.pipeline_cli reference "..." --out-dir out/ref`; if they are consistently early or late, try `--timing-offset-ms`.
 5. **Numbers from the live Space** (optional): peak memory while scoring, and one `benchmark_http.py` run. All latency figures so far come from a laptop pinned to 2 cores (D74). Steps in `space/DEPLOY.md`.
@@ -33,6 +33,8 @@ To be decided once the launch is done; the order below is not a priority order.
 - **Liaisons the rule engine gets wrong.** Each fix needs its own decision entry.
    - "aux" / "des" + noun is classified as optional instead of obligatory: spaCy tags "aux" as ADP (and "des" in some contexts), so the DET + NOUN rule does not fire ("aux agriculteurs", "parle aux enfants", "acheté des oranges"). The /z/ is then not part of the unit, and a learner who links correctly can be shown an extra sound.
    - "ont‿acheté" and "vingt‿et" (in "vingt et un") stay optional and are not merged; the second is always pronounced.
+   - Optional liaisons in general: the design was to accept them with or without the consonant, but the code only expects the version without it, so making the liaison shows an extra sound.
+   - Chains: in "les anciens amis" both liaisons are obligatory, but a unit holds two words, so only the first is kept (D23) and the /z/ before "amis" shows as an extra sound.
 - **Optional schwa.** Lexique gives "acheté" as [aʃəte]; natural speech usually drops the schwa, which is shown as a missing `ə`. Needs a decision, e.g. treat schwa as an optional phoneme in `align_phonemes` (D38's equal-weight Levenshtein has no notion of optional phones).
 - **Chunking** (known weak cases in D67): split multiword prepositions ("rencontrés lors | de la mobilisation"), noun phrases cut after an adjective, one-word groups ("| associée |"), and cuts moved by spaCy mistags. Two directions:
    - use the dependency parse `fr_core_news_sm` already computes, and cut only between subtrees;
@@ -86,7 +88,6 @@ The interface already warns the learner about optional schwa, nasal vowels and s
 - **Code comments** — the docstring of `core/config.py` still says that `tts` defaults to edge-tts, and `pipeline.py` still marks Kokoro as tentative (D69).
 - **Contract test for free-phone recognizers** — announced in the Testing Conventions, not written.
 - **Third-party licenses** — list the components and their licenses. To check: `misaki[en]`, which Kokoro uses, brings in `phonemizer-fork` (GPL-3.0-or-later).
-- **Architecture Spec** — does not yet describe the web app (D53-D66) or D67-D76: stage 1 is still the LLM parser, the TTS stage still edge-tts. Keep it as the source of truth when it and the README diverge, so it needs its own update pass.
 - **Decision Log** — paste the D63-D76 drafts after D62.
 - Link `docs/pipeline_cli.md` from `experiments/README.md`.
 - Add `.pytest_cache/` to `.gitignore` if missing.

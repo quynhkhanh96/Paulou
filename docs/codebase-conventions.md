@@ -90,5 +90,5 @@ This is the most common type of change expected (e.g. trying a new free-phone re
 
 ## Keeping docs in sync
 
-- **Architecture Spec** is the working source of truth for data models/interfaces — update it first when a design changes, then update the README's summary version, not the other way around (Decision Log D-references should point to the Architecture Spec / Decision Log, not to README, since the README is expected to lag). It currently lags itself: the web app (D53-D66) and D67-D76 are not in it yet, so for those the Decision Log and the code are right (Roadmap).
+- **Architecture Spec** is the working source of truth for data models/interfaces — update it first when a design changes, then update the README's summary version, not the other way around (Decision Log D-references should point to the Architecture Spec / Decision Log, not to README, since the README is expected to lag). It carries the date it was last checked against the code.
 - **Decision Log** is append-only in spirit — see its own header note. Don't rewrite past entries to "clean them up"; add a new entry noting a reversal or refinement instead, so the history of *why* stays intact.
