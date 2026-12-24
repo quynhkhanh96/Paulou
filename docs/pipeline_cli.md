@@ -1,87 +1,85 @@
-# Testing the whole pipeline from the command line
+# Running the pipeline from the command line
 
-`experiments/runners/pipeline_cli.py` runs `PaulouPipeline` end to end with **real components** (Gemini parser, Lexique400 + eSpeak G2P, edge-tts, wav2vec2 recognizer, your microphone). It is a manual check, not part of CI (Decision Log D16, D50): the automated tests in `tests/unit/` cover the same code with stubs and need no network, no API key and no model.
+`experiments/runners/pipeline_cli.py` runs `PaulouPipeline` end to end with **real components**: the rule-based parser, the Lexique lexicon with eSpeak NG as fallback, the Kokoro voice, the wav2vec2 recognizer and, if you want, your microphone. No API key is needed. "D" numbers refer to the project's Decision Log.
 
-Use the CLI to answer "does it actually work on a real sentence?", and the unit tests to answer "did I break something?".
+It is a manual check, not part of the automated tests (D16, D50). Use it to answer "does it work on a real sentence?", and the tests in `tests/unit/` to answer "did I break something?".
 
 ## 1. Installation
 
-Run everything from the inner package directory (the folder that contains `core/`, `stages/`, `pipeline.py`, `experiments/` and `data/`).
-
-**System tools**
-
-| Tool | Why | Check |
-|---|---|---|
-| `ffmpeg` | pydub decodes/cuts the MP3 from TTS | `ffmpeg -version` |
-| `espeak-ng` | G2P fallback for words not in Lexique400 | `espeak-ng --version` |
-
-**Python packages** (there is no `pyproject.toml` yet, so no `paulou[...]` extras group; install by name):
+Follow [SETUP.md](../SETUP.md). Nothing else is needed, except `sounddevice` to record from the microphone:
 
 ```bash
-conda activate paulou
-pip install -r requirements-dev.txt                 # base set; check it lists spacy, pydub, google-genai, python-dotenv
-pip install -U edge-tts                             # keep current: old versions get HTTP 403 from the service
-pip install torch transformers soundfile            # free-phone recognizer (wav2vec2)
-pip install sounddevice                             # only for `score --record`
-python -m spacy download fr_core_news_sm
+pip install sounddevice          # on Linux, also: sudo apt install libportaudio2
 ```
 
-On Python 3.13, pydub also needs `pip install audioop-lts` (the stdlib `audioop` module was removed).
+Unlike the web app, the CLI does not download the lexicon: put [Lexique400.tsv](https://lexique.org/databases/Lexique400/Lexique400.tsv) in `paulou/data/`, or pass `--lexique-path`. The voice and the recognizer download from Hugging Face on first use, then work offline.
 
-**Data and secrets**
+Run everything from the package directory, `paulou/` (the one containing `core/`, `stages/`, `experiments/` and `data/`).
 
-- `data/Lexique400.tsv`: git-ignored, download separately (Decision Log D30, SETUP.md). Another location: `--lexique-path`.
-- `.env` at the repo root with `GEMINI_API_KEY=...` (copy `.env.example`).
-- The wav2vec2 model (`Cnam-LMSSC/wav2vec2-french-phonemizer`) downloads from Hugging Face on first use.
-- edge-tts needs no key, but needs internet access to Microsoft's endpoint.
+## 2. A first run
 
-## 2. Commands
+```bash
+# 1. text analysis only: no voice, no recognizer
+python -m experiments.runners.pipeline_cli analyze "Les enfants ont acheté des pommes."
 
-All commands: `python -m experiments.runners.pipeline_cli <command> "<sentence>" [options]`
+# 2. reference audio, cut into clips: listen to chunk_*.mp3 and to the unit clips
+python -m experiments.runners.pipeline_cli reference "Les enfants ont acheté des pommes." --out-dir out/ref --slow
 
-| Command | What it does | Needs |
+# 3. the full loop without a microphone
+python -m experiments.runners.pipeline_cli selftest "Les enfants ont acheté des pommes."
+
+# 4. your own voice, whole sentence
+python -m experiments.runners.pipeline_cli score "Les enfants ont acheté des pommes." --record --chunk all --save-recording out/me.wav
+```
+
+Do not commit recordings of anyone's voice.
+
+## 3. Commands
+
+`python -m experiments.runners.pipeline_cli <command> "<sentence>" [options]`
+
+| Command | What it does | Uses |
 |---|---|---|
-| `analyze` | parser, then Chunk Analyzer: prints chunks and units (words, type, phonemes) | Gemini key, spaCy, Lexique400 |
-| `reference --out-dir DIR [--slow]` | one TTS pass; writes `reference.mp3`, `spans.json`, one clip per chunk and per unit. `--slow` adds a rate-0.7 pass under `DIR/slow/` | + internet (edge-tts), ffmpeg |
-| `timings [--rate R] [--decode]` | diagnostic: raw TTS word timings; with `--decode`, which word window each decoded phone falls in (`GAP` = outside every window) | edge-tts; `--decode` also needs the recognizer |
-| `selftest [--json-out FILE]` | no microphone: analyze, TTS, cut each chunk, decode and score the TTS clip against its own phonemes | everything except the microphone |
-| `score --record [--chunk N\|all] [--save-recording FILE]` | shows the text, records from your microphone until Enter, scores it | + `sounddevice` |
-| `score --audio FILE [--chunk N\|all]` | scores an existing recording (wav, flac, ogg, mp3) | |
+| `analyze` | Normalizes the text (numbers, abbreviations), splits it and prints the chunks and units: words, type, phonemes | spaCy, lexicon |
+| `reference --out-dir DIR [--slow]` | One voice pass. Writes `reference.mp3`, `spans.json` and one clip per chunk and per unit. `--slow` adds a pass at rate 0.7 under `DIR/slow/` | + voice, ffmpeg |
+| `selftest [--json-out FILE]` | No microphone: makes the reference audio, cuts each chunk, then recognizes and scores it against its own phonemes | + recognizer |
+| `score --record [--chunk N\|all] [--save-recording FILE]` | Shows the text, records until you press Enter, then scores it. `--chunk` defaults to `0`, the first chunk | + microphone |
+| `score --audio FILE [--chunk N\|all]` | Scores an existing recording (wav, flac, ogg, mp3) | |
+| `timings [--rate R] [--decode]` | Diagnostic: the voice's raw word timings. With `--decode`, also the word window each recognized phone falls in | voice; recognizer with `--decode` |
+
+`timings` sends the text to the voice exactly as typed, without normalizing it: write numbers as words there.
 
 Options shared by all commands:
 
 | Option | Meaning |
 |---|---|
-| `--parser/--g2p/--tts/--free-decoder KEY` | override a `PipelineConfig` field (defaults: `gemini`, `lexique_espeak`, `edge_tts`, `wav2vec2_cnam`) |
-| `--timing-offset-ms N` | edge_tts only: shift TTS word timings later by N ms (see "Clip boundaries" below) |
-| `--tts-cache-dir DIR` | cache TTS output by text, voice and rate (D7) |
-| `--phone-stats FILE` | JSON calibration table `{"a": {"mean": .., "std": .., "sample_size": ..}}`; without it, placeholder stats are used |
-| `--hang-dump SECONDS` | if still running after N seconds, print every thread's stack to stderr |
-| `--lexique-path FILE` | Lexique400 location (default `data/Lexique400.tsv`) |
+| `--parser`, `--g2p`, `--tts`, `--free-decoder` | Use another implementation than the default (`rule_based`, `lexique_espeak`, `kokoro`, `wav2vec2_cnam`). Alternatives: `gemini`; `edge_tts`, `azure_neural`; `wav2vec2_bofenghuang` |
+| `--lexique-path FILE` | Location of the lexicon (default `data/Lexique400.tsv`) |
+| `--tts-cache-dir DIR` | Keep the voice output on disk, by text, voice and rate (D7) |
+| `--timing-offset-ms N` | Kokoro and edge-tts: shift the word timings later by N ms, or earlier if negative (section 5) |
+| `--phone-stats FILE` | Calibration table, `{"a": {"mean": .., "std": .., "sample_size": ..}}`. Without it, placeholder values are used |
+| `--hang-dump SECONDS` | If still running after N seconds, print where each thread is |
 
-## 3. Recommended first run
-
-```bash
-# 1. structure only (no TTS, no model)
-python -m experiments.runners.pipeline_cli analyze "Les enfants ont acheté des pommes."
-
-# 2. reference audio + clips, then LISTEN to chunk_*.mp3 and the unit clips
-python -m experiments.runners.pipeline_cli reference "Les enfants ont acheté des pommes." \
-    --out-dir experiments/results/pipeline_cli --slow --timing-offset-ms 50 --hang-dump 60
-
-# 3. full loop without a microphone
-python -m experiments.runners.pipeline_cli selftest "Les enfants ont acheté des pommes." \
-    --timing-offset-ms 50 --json-out experiments/results/pipeline_cli/selftest.json
-
-# 4. your own voice, whole sentence
-python -m experiments.runners.pipeline_cli score "Les enfants ont acheté des pommes." \
-    --record --chunk all --timing-offset-ms 50 \
-    --save-recording experiments/results/pipeline_cli/me.wav
-```
-
-`experiments/results/**/*.mp3` and `*.wav` are git-ignored; `*.json` and `*.md` are committed (experiments/README.md, "What gets committed").
+The alternatives that need a key or an online service are described in [SETUP.md](../SETUP.md#optional-other-parsers-and-voices).
 
 ## 4. How to read the output
+
+`analyze` prints the chunks, then their units:
+
+```
+Sentence: Les enfants ont acheté des pommes.
+  chunk 0: Les enfants
+    c0_unit_0    liaison_group  Les + enfants          /l e z ɑ̃ f ɑ̃/
+  chunk 1: ont acheté des pommes.
+    c1_unit_0    single         ont                    /ɔ̃/
+    c1_unit_1    single         acheté                 /a ʃ ə t e/
+    c1_unit_2    single         des                    /d e/
+    c1_unit_3    single         pommes                 /p ɔ m/
+```
+
+A unit is one word, two words joined by a liaison (`liaison_group`), or a shortened word and the next one, as in *l'ami* (`elision_group`). `c1_unit_1` is unit 1 of chunk 1; both count from 0.
+
+`selftest` and `score` print one block per unit:
 
 ```
 c1_unit_1     79  acheté
@@ -91,42 +89,49 @@ c1_unit_1     79  acheté
     feedback: Overall: good effort, ...
 ```
 
-- First line: unit id, unit score (MEAN of its ops, D40), words.
-- One line per alignment op (D38): `match`, `substitution` (canonical -> heard), `insertion` (`-` -> extra sound), `deletion` (canonical -> `-`).
-- **The numbers are not meaningful yet.** No native-corpus `phone_stats` exist (Decision Log D11/D24), so every phone uses a placeholder (mean 0.5, std 0.2) and a warning is printed. Read the *structure* (which ops appear), not the scores.
-- Unit ids are namespaced per chunk (`c1_unit_1` = chunk 1, unit 1), D48.
+- First line: the unit, its score (the mean of the lines below, D40), its words.
+- Then one line per sound (D38): `match`; `substitution` (expected -> heard); `insertion` (`-` -> extra sound); `deletion` (expected -> `-`).
+- **The numbers mean nothing yet.** There is no calibration on native speech (D11, D24), so every sound uses a placeholder and a warning is printed. Read which lines appear, not the scores. The web app does not show these numbers.
 
-### Known causes of "errors" that are not the speaker's
+### "Errors" that are not the speaker's
 
-Check these before concluding that a pronunciation was wrong (all tracked in `docs/roadmap.md`):
+Check these before concluding that a pronunciation was wrong. All are tracked in the [roadmap](roadmap.md).
 
-- **Liaison the rule engine does not predict.** TTS and natural speakers say "enfants‿ont" [z] and "ont‿acheté" [t]; the canonical sequence has neither, so the aligner reports an `insertion`. A liaison that crosses a chunk boundary is not modeled at all, because each chunk is analyzed on its own.
-- **Optional schwa.** Lexique gives "acheté" as [aʃəte]; real speech usually drops the schwa, and it is reported as a `deletion` of `ə`.
-- **Canonicalizer bias near nasal vowels** (D47): the recognizer can hallucinate a nasal consonant after a nasal vowel.
-- **Recording problems:** a clipped start/end or a noisy microphone shows up as deletions or substitutions at the edges of the sentence.
+- **A liaison the rules do not expect.** In "ont acheté", many speakers link with a /t/, and "aux enfants" always has a /z/. The rules treat both as optional and leave the sound out, so it appears as an `insertion`.
+- **An optional *e*.** The lexicon gives "acheté" as [aʃəte]. Real speech usually drops the ə, which appears as a `deletion`.
+- **Nasal vowels** (D47). The recognizer can hear a nasal consonant that is not there, just after a nasal vowel.
+- **The recording.** A clipped start or end, or a noisy microphone, gives deletions or substitutions at the edges of the sentence.
 
-## 5. Clip boundaries and `--timing-offset-ms`
+## 5. Clips cut too early or too late
 
-edge-tts word timings do not line up with the audio they describe (word ends look derived from the next word's start; word-final vowels fall at or past the window end). With the raw timings, the end of a word such as "acheté" was cut and its /t e/ played at the start of the next chunk. Shifting all timings later fixed this by ear at 50 ms and 80 ms on one sentence (Decision Log D49). The provider default is 0 (unchanged service timings) until it is validated on more sentences. If clips sound cut or start late, compare `--timing-offset-ms 0 / 50 / 80`; `timings --decode` shows where the decoder places each phone against each word window.
+Clips are cut from the whole-sentence audio at the word timings given by the voice.
+
+- **Kokoro** (default): the timings come from the durations the model predicts, with no shift (D69). Their accuracy has not been measured, only checked by ear. If clips are consistently cut too early or too late, compare a few values, such as `--timing-offset-ms -40` and `25`, on several sentences.
+- **edge-tts**: its timings are visibly off. A shift of 50 ms fixed the one sentence tested by ear (D49). The CLI applies no shift unless you ask, while the web app uses 50 ms for this voice.
+
+`timings --decode` shows which word window each recognized phone falls in; `GAP` means outside every window. Use it to look at one odd case, not as a measure of accuracy: the recognizer places phones only roughly and misses some short ones (D69).
 
 ## 6. Troubleshooting
 
-| Symptom | Cause / fix |
+| Symptom | Cause and fix |
 |---|---|
-| Hangs, no output, no files | Find where with `--hang-dump 30` (prints stacks). Before D49 any edge-tts error looked like a hang; errors now surface as exceptions |
-| `403` / `Invalid response status` from edge-tts | `pip install -U edge-tts`; check the system clock; try another network |
-| `GEMINI_API_KEY is not set` | create `.env` at the repo root (`.env.example`) |
-| `Lexique400 not found at ...` | download it to `data/Lexique400.tsv` or pass `--lexique-path` |
-| `No implementation registered for stage=..., key=...` | typo in an override, or an implementation not listed in `pipeline.py::_STAGE_MODULES` |
-| `ValueError: ... do not spell the same text` | the TTS service spelled something differently from the units (e.g. a digit read as a word); `locate_spans` is strict by design (D48). Use words, not digits |
-| Chunks differ between two runs of the same sentence | the Gemini parser is not deterministic. Use `score --record` (analysis and recording in one run) or `--chunk all` with `--audio` |
-| `Recording needs sounddevice` | `pip install sounddevice`; on Linux also `libportaudio2` |
-| `Loading weights` progress bar | normal on every `score`/`selftest`/`timings --decode` run: the recognizer is built lazily |
+| `Lexique400 not found at ...` | Download it to `data/Lexique400.tsv`, or pass `--lexique-path` |
+| `No module named 'kokoro'` | Install `backend/requirements-kokoro.txt` (Python 3.11 or 3.12), or use `--tts edge_tts` |
+| `No implementation registered for stage=..., key=...` | Typo in an option, or an implementation missing from `_STAGE_MODULES` in `pipeline.py` |
+| `ValueError: ... do not spell the same text` | The voice read something differently from the written words, usually a symbol the normalization does not cover. Write it as words |
+| `Recording needs sounddevice` | See section 1 |
+| `Loading weights` progress bar | Normal: the recognizer loads each time a command needs it |
+| Slow first run | The models are downloading |
+| Hangs with no output | `--hang-dump 30` shows where |
+| `403` or `Invalid response status` with `--tts edge_tts` | `pip install -U edge-tts`; check the system clock; try another network |
+| `GEMINI_API_KEY is not set` | Only with `--parser gemini`: add the key to `.env` at the repository root |
 
-## 7. Automated tests that cover this code (no network, no models)
+With `--parser gemini`, the same sentence can be split differently on two runs, so use `--chunk all` with `--audio`. The default parser always gives the same result.
+
+## 7. Automated tests for this code
 
 ```bash
-pytest tests/unit -v
+pytest tests/unit
 ```
 
-Relevant files: `test_registry.py`, `test_timing_alignment.py`, `test_pipeline.py` (stub stages), `test_edge_tts_provider.py` (fake stream, including the hang regression), `test_pipeline_cli.py` (stub pipeline; real MP3 cutting). `test_pipeline_cli.py` needs ffmpeg and soundfile.
+No network, no model. The most relevant files are `test_pipeline.py` and `test_pipeline_cli.py` (stub stages), `test_registry.py`, `test_timing_alignment.py`, `test_kokoro_timing.py`, `test_kokoro_tts.py` and `test_edge_tts_provider.py`. `test_pipeline_cli.py` cuts real MP3s, so it needs ffmpeg.

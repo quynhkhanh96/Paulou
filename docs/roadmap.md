@@ -1,108 +1,124 @@
 # Paulou — Roadmap / Backlog
 
-Forward-looking list of what's not done yet — deferred decisions, open design questions, and build order. Complements the Decision Log (which explains decisions already made) and Architecture Spec (which describes the target design). Update by moving items between sections as they progress, not by deleting — a completed item can move to a "Done" section or just get linked to its Decision Log entry.
+Forward-looking list of what's not done yet — deferred decisions, open design questions, and build order. Complements the Decision Log (which explains decisions already made) and Architecture Spec (which describes the target design). Update by moving items between sections as they progress, not by deleting — a completed item can move to the "Done" section or just get linked to its Decision Log entry.
 
 ---
 
-## MVP scope note
+## Where things stand (2026-12-24)
 
-Decision Log D36 replaced the old Branch 1/Branch 2 split: MVP uses a single free-decode + 3-way alignment pipeline for Speech Assessment, covering substitution AND insertion/deletion in one pass. The pipeline runs end to end with real components, from the command line (D48, D50) and through the local web app (D53-D66).
+**The MVP is public: <https://khanhdtq-paulou.hf.space/>** (Hugging Face Space, D75). Both release targets of D70 are met: (1) a public link that needs no install, and (2) `git clone` + `docker compose up` for collaborators, with no API key and nothing to download by hand.
 
-D70 sets the MVP priorities: technical readiness first (response time, easy local setup, a public link), and the lightest workable rule for answer quality (chunking, liaison, schwa, text normalization), checked by hand on a few examples. Native-corpus calibration is no longer MVP-blocking: scores are hidden (D57) and the result view uses op kinds and counts only (D63). MVP ships as (1) a public link that needs no install and (2) `git clone` + `docker compose up` for collaborators, with no API key.
+What the MVP is: one free-decode + 3-way alignment pipeline for Speech Assessment (D36), covering substitution, insertion and deletion in one pass; rule-based chunking (D67); a local TTS (D69); no numeric scores (D57), only what matched, was close, replaced, missing or extra (D63).
 
----
-
-## Done
-
-- **Pure functions** — liaison rule engine, elision, unit assembly, alignment (D38), scoring (D39), merge (D40), feedback (D41), calibration math (D11/D24).
-- **G2P + POS tagging** (D26, D30), **sentence parser** (D27), **TTS providers + cache + slicing** (D5-D7, D31).
-- **Diagnostic audio set and canonicalizer-bias check** (D10 -> D43-D47): resolved with a documented caveat; `wav2vec2_cnam` is the default free decoder.
-- **Real `FreePhoneRecognizer` implementations** (D45): Cnam-LMSSC and bofenghuang.
-- **Merge logic** (was an open design question; resolved by D40) and **feedback** (D41).
-- **`PipelineConfig`, `PaulouPipeline`, span location** (D48); **edge-tts hang fix** (D49); **manual end-to-end CLI** (D50, `docs/pipeline_cli.md`).
-- **Latency benchmark** (`experiments/runners/benchmark_latency.py`, `experiments/results/latency/RESULTS.md`) — resolves D15: synchronous `/attempts` (D52).
-- **Backend API and frontend** (build-order step 6; D52-D58): FastAPI backend, Vite + React + TS frontend, run instructions in `docs/web_app.md`. Docker images built and run by the author on one machine (D53).
-- **Parser cache by sentence text** (D52 item, D55): `CachingSentenceParser`.
-- **Whole-sentence practice tab, real tabs, pronunciation guide with example audio** (D59-D62).
-- **Learner result view** (D63): counts-only score line, "Needs fixing" / "You did well" boxes, one chip per unit opening sound-by-sound track changes, "Hear the model" / "Hear yourself" (D65). Resolves the canonical half of the colour-coded visualization question (the audio-timeline half stays open, see below).
-- **Close vs far substitutions** (D64): `phone_similarity.py`, a short confusion table with reason codes; API op fields `kind` and `near_reasons`.
-- **Learner-facing wording generated in the frontend** (D66): `learnerText.tsx`. Resolves the step-6 follow-up about `feedback_text` wording under placeholder stats: that text is no longer displayed.
+What it is not yet: its answer quality (chunking, liaison, schwa, close/far sounds) was checked by hand on a few examples only (D70), never measured on a labelled set or on real learners.
 
 ---
 
-## MVP — next work (D67-D70)
+## Next — around the launch
 
-In this order:
-
-1. **Rule-based chunker replaces Gemini as the default parser** (D67). Liaison and elision computed over the whole sentence first; a chunk boundary never falls inside a liaison or elision. Removes the API key, run-to-run differences and most of the preparation latency; should also remove most of D51. Hand-test on "Les enfants ont acheté des pommes.", "les anciens amis" and a few others.
-2. **Text normalization** (D68): apostrophe variants -> `'` (fixes elision detection), numbers via `num2words`, a few rules for times and abbreviations. Replaces today's rejection of sentences with digits. Open: confirm that the learner sees and practises the normalized text.
-3. **Local TTS** (D69, tentative): `KokoroTTSProvider` with word timings computed from predicted phoneme durations; needs a local check that the timings line up with the words (espeak may merge words across a liaison). If it fails, keep edge-tts. Either way, add a rate limit on sentence preparation.
-4. **Docker downloads Lexique400 (and models) automatically** on first start into a volume; no `.env` key once D67 is in.
-5. **Re-measure latency on the target hardware** (e.g. the container limited to 2 vCPU), including concurrent attempts, then choose a host. The public link needs HTTPS (microphone).
-6. **Quality items, lightest fix + hand test** (findings below): optional schwa (needs its own decision entry) and the in-chunk liaison miss.
-
-Follow-ups from step 6 still open: real-browser check of Safari and Firefox recordings (D56); "Hear yourself" timing checked only with the stub pipeline (D65).
-
-*(This ordering itself is a decision — D70.)*
+1. **Demo video**, added to the README after "How it works for a learner".
+2. **Remaining docs** (list under "Documentation" below). README, `LICENSE`, `CONTRIBUTING.md`, `SETUP.md`, `requirements-dev.txt`, `docs/web_app.md`, `docs/pipeline_cli.md` and the Codebase Conventions were updated on 2026-12-24.
+3. **Browser check.** Chrome works on a laptop and a phone (2026-12-24). Safari and Firefox are still untested (D56); once they are, update the browser line in the README and in `space/README.md`.
+4. **"Hear yourself" timing by ear** with the real model: does the cut match the word (D65)? Same check for the reference clips of about 5 sentences (D69): `python -m experiments.runners.pipeline_cli reference "..." --out-dir out/ref`; if they are consistently early or late, try `--timing-offset-ms`.
+5. **Numbers from the live Space** (optional): peak memory while scoring, and one `benchmark_http.py` run. All latency figures so far come from a laptop pinned to 2 cores (D74). Steps in `space/DEPLOY.md`.
+6. **Watch the first real traffic**: are the rate limits (D71) too tight, and do scoring requests pile up (D74)? Both thresholds are guesses.
 
 ---
 
-## Findings from the first real end-to-end runs (D50)
+## After the launch — candidates, not planned yet
 
-Each needs a diagnosis, some need a design decision. Reproduce with `docs/pipeline_cli.md`.
-- **Liaison inside a chunk that the rule engine does not predict.** "ont‿acheté" [t] is inside one chunk but missing from the canonical sequence, so it is scored as an `insertion`. To diagnose: the rule engine (AUX + participle), the POS tags, and D23's greedy resolution of liaison chains.
-- **Optional schwa.** Lexique gives "acheté" as [aʃəte]; natural speech (and TTS) usually drops the schwa, which is scored as a `deletion` of `ə`. Needs a decision, e.g. treat schwa as an optional phoneme in `align_phonemes` (D38's equal-weight Levenshtein has no notion of optional phones).
-- **Parser non-determinism.** The parse cache (D55) makes a repeated sentence stable; a new sentence can still be chunked differently. Goes away with D67.
-- **Clip boundary accuracy** (D49). A 50-80 ms offset fixed the one case tested by ear. Re-test on many sentences/voices; if the needed shift varies per boundary, add energy-based boundary snapping (new pure function, new decision entry). Revisit if D69 replaces edge-tts.
-- **Canonicalizer bias near nasal vowels** (D47 caveat): insertion scores next to nasal vowels should not be treated as fully trustworthy until a mitigation is designed.
-- **Possible accent/microphone effects**: the first self-recording scored `e -> ɛ` on "acheté" and a deleted `p` in "pommes"; with no audio to inspect it is unknown whether these are the speaker, the microphone, or the model. Collect recordings (`score --record --save-recording`) before drawing conclusions.
+To be decided once the launch is done; the order below is not a priority order.
 
-Note: the UI surfaces D51 (cross-chunk liaison), optional schwa and D47 (nasal-vowel bias) as hints to the learner. This mitigates the user-facing symptom; the items above stay open.
+- **Golden regression set** (D70). Sentences with expected chunks, units, liaisons and canonical phonemes, plus `(canonical, decoded) -> ops` cases for alignment, run as one pytest test. Without it, a rule change that fixes one case can break another unnoticed.
+- **Liaisons the rule engine gets wrong.** Each fix needs its own decision entry.
+   - "aux" / "des" + noun is classified as optional instead of obligatory: spaCy tags "aux" as ADP (and "des" in some contexts), so the DET + NOUN rule does not fire ("aux agriculteurs", "parle aux enfants", "acheté des oranges"). The /z/ is then not part of the unit, and a learner who links correctly can be shown an extra sound.
+   - "ont‿acheté" and "vingt‿et" (in "vingt et un") stay optional and are not merged; the second is always pronounced.
+- **Optional schwa.** Lexique gives "acheté" as [aʃəte]; natural speech usually drops the schwa, which is shown as a missing `ə`. Needs a decision, e.g. treat schwa as an optional phoneme in `align_phonemes` (D38's equal-weight Levenshtein has no notion of optional phones).
+- **Chunking** (known weak cases in D67): split multiword prepositions ("rencontrés lors | de la mobilisation"), noun phrases cut after an adjective, one-word groups ("| associée |"), and cuts moved by spaCy mistags. Two directions:
+   - use the dependency parse `fr_core_news_sm` already computes, and cut only between subtrees;
+   - replace the greedy pass with dynamic programming over the whole segment (score every possible cut, keep the best segmentation).
+- **Canonicalizer bias near nasal vowels** (D47 caveat): insertions next to nasal vowels should not be fully trusted until a mitigation is designed.
+
+The interface already warns the learner about optional schwa, nasal vowels and sounds linking to the next chunk. That softens the symptom; the items stay open.
 
 ---
 
-## Open design questions (not yet resolved, need a decision before/during implementation)
+## Open design questions
 
-- **Sentence preparation latency** (D52). `analyze_sentence` took 2.6-13.4 s median (p90 up to 14.8 s) with Gemini. Re-measure after D67; if still too slow, move sentence preparation to a background job (`/sentences` returns an id, client polls).
-- **Concurrent load.** Decode is CPU-bound; concurrent attempts will queue. Not measured (D52); measure before the public deployment (MVP step 5).
-- **Hosting for the public link** (D70). Needs HTTPS and enough CPU/RAM for wav2vec2. Hugging Face Spaces now needs a paid plan to create a Docker Space; free CPU hardware sleeps after about 48 h idle. Decide after MVP step 5.
-- **Audio-timeline view** (D37 view 2). The decoded-audio timeline using `start_ms`/`end_ms` is not built; only the canonical view (D63).
-- **Browser recording to WAV: client-side vs server-side.** The MVP converts the browser recording to WAV on the server (`audio_convert.py`, D56). Decide whether to capture WAV client-side instead.
+- **Speed of the TTS** (D69, D72). One synthesis at a time: "Listen slowly" right after preparation waits up to about 8 s on long sentences, and a sentence prepared during another one's slow pass takes about twice as long. Accepted for MVP, with a note in the interface (D76). An ONNX or quantized Kokoro would shorten every wait; its audio quality would need checking.
+- **Accuracy of the TTS word windows** (D69). Not established. Verify against a forced aligner (e.g. Montreal Forced Aligner) or hand-labelled boundaries.
+- **Accent, microphone or model?** An early self-recording scored `e -> ɛ` on "acheté" and a deleted `p` in "pommes", with no audio kept to tell which it was. Collect recordings with `score --record --save-recording` before drawing conclusions. The public app does not store recordings (D75).
+- **Audio-timeline view** (D37 view 2), using `start_ms`/`end_ms`. Not built; only the canonical view exists (D63).
+- **Browser recording to WAV: client-side vs server-side.** Converted on the server for now (`audio_convert.py`, D56).
 - **UX flow beyond the practice screens.** Onboarding and a post-practice review/summary are not designed.
 - **`PronunciationUnit.syllables` and `.note` have no owning stage** (also `Chunk.ipa_full`/`stress_syllable`, dropped from the model in D48 for the same reason).
-- **Packaging.** No `pyproject.toml`, so the `paulou[free-decode]`, `paulou[experiments]` and `paulou[record]` (sounddevice) extras groups mentioned in D43/D45 do not exist yet; dependencies are installed by name (see `docs/pipeline_cli.md`).
+- **Packaging.** No `pyproject.toml`, so the `paulou[free-decode]`, `paulou[experiments]` and `paulou[record]` extras mentioned in D43/D45 do not exist yet. No lock file either: `backend/constraints.txt` pins torch, transformers and spaCy only, after an unpinned torch broke the first Space build (D75). The model files are not pinned either: the recognizers and Kokoro are loaded without a `revision`, so a rebuild takes the latest version on Hugging Face.
 - **Registry-import convention for Codebase Conventions.** `pipeline.py::_STAGE_MODULES` (D48) is how implementations get imported now; `free_decode/__init__.py` still imports its two modules for the experiments runners. Decide whether to keep both or document one.
 
 ---
 
-## Deferred to post-MVP (explicitly, not forgotten)
+## Later (deferred on purpose, not forgotten)
 
-- **Native-corpus calibration (`phone_stats`)** (D11, D24; moved here by D70). Run the free-phone recognizer over a native French corpus (e.g. Common Voice fr) to get per-phone mean/std of the match-op confidence; settles `min_sample_size` and `fallback_phone_class`. Until then the backend fills placeholder statistics internally (D50) and the API returns `score: null`. Remove the placeholders and the always-null `score` fields together with this work. Showing scores afterwards would also need a decision reversing D57.
-- **Golden regression set** (D70). Sentences with expected chunks, units, liaisons and canonical phonemes, plus `(canonical, decoded) -> ops` cases for alignment, run as one pytest test. Needed before quality rules (chunking, liaison, schwa, normalization) can be changed with confidence.
-- **Confusion table** (D64). Extend from real attempts or a learner corpus (e.g. IFCASL): ʁ->ɣ, i/e, u/o, b/v… Decide whether "near" means almost-right or common confusion, and add a third feedback level for common-but-distant confusions (ʁ->l, ʁ->ɡ), which today show as far without an explanation.
-- **Liaison across chunk boundaries** (D51). Should mostly disappear with D67's hard rule; only if it does not, consider units that cross chunks.
-- **Free-input edge case handling** — proper nouns, technical/borrowed vocabulary not covered by Lexique400 or the liaison rule engine. Accepted limitation for MVP (Decision Log D1, D4).
-- **Progress tracking / attempt history** — never designed. Needs its own data model extension beyond `Attempt`.
-- **Supervised calibration** (replacing the unsupervised percentile/z-score approach, Decision Log D11) — deferred until there's real usage traction to justify the cost of expert-labeled French pronunciation data.
-- **Alignment-free unified scoring (GOP-CTC-AF)** — explicitly deferred future upgrade path (Decision Log D9).
-- **Paragraph-level practice** (multiple consecutive sentences, cross-sentence prosody/liaison).
+**Assessment**
+- **Native-corpus calibration (`phone_stats`)** (D11, D24, D70). Run the free-phone recognizer over a native French corpus (e.g. Common Voice fr) to get per-phone mean/std of the match-op confidence; settles `min_sample_size` and `fallback_phone_class`. Until then the backend fills placeholder statistics internally (D50) and the API returns `score: null`. Remove the placeholders and the always-null `score` fields together with this work. Showing scores afterwards would also need a decision reversing D57.
+- **Confusion table** (D64). Extend from real attempts or a learner corpus (e.g. IFCASL): ʁ->ɣ, i/e, u/o, b/v… Decide whether "near" means almost-right or common confusion, and add a third feedback level for common-but-distant confusions (ʁ->l, ʁ->ɡ), which today show as replaced without an explanation.
 - **Larger, multi-speaker diagnostic set** (D43's tradeoff; required for publication-grade evidence, Publication Plan).
 - **Group B recognizer candidates** — not tried; the D47 selection compared only two Group A models.
-- **Dark mode** for the learner result view (D63).
+- **Supervised calibration** (replacing the unsupervised percentile/z-score approach, D11) — until real usage justifies the cost of expert-labelled French pronunciation data.
+- **Alignment-free unified scoring (GOP-CTC-AF)** — future upgrade path (D9).
+
+**Input and practice**
+- **Text normalization coverage** (D68): dates, currencies, units, Roman numerals, rare abbreviations, and "un/une" beyond the short noun list.
+- **Free-input edge cases** — proper nouns, technical or borrowed words not covered by Lexique400 or the liaison rules. Accepted limitation (D1, D4).
+- **Paragraph-level practice** (several consecutive sentences, cross-sentence prosody and liaison).
+- **Progress tracking / attempt history** — never designed. Needs its own data model beyond `Attempt`.
+- **Dark mode** (D63, D76).
+
+**Serving**
+- **Scoring queue cap or timeout** (D74): only if real traffic shows waits that are too long.
+- **Bigger or always-on hardware** (D75): the free CPU sleeps after 48 h without visitors, and the next visitor waits for the models to load. CPU Upgrade is the next step if speed becomes a problem.
 
 ---
 
-## Documentation / repo hygiene todos
+## Documentation / repo hygiene
 
-- `docs/kaldi_setup.md` — referenced as TODO in the README; likely obsolete after D36, decide whether to drop the reference.
-- `LICENSE` file — needs full FSL text with Change Date and Change License (Apache 2.0) filled in.
-- Keep Architecture Spec as the source of truth when it and the README diverge. Known stale spots in the Architecture Spec and README are listed in the docs update pass that accompanied D48-D50; re-check after each stage change. The Architecture Spec does not yet describe the web app (D53-D66) or the D67-D69 changes.
-- Link `docs/pipeline_cli.md` from the README's Getting started and from `experiments/README.md`; mention the new `tests/unit/` files.
-- Update README and `docs/web_app.md` setup steps once D67 (no Gemini key) and the automatic Lexique400 download land.
+- **`tests/Test.md`** — its "How to run" part still says that no `tests/api` exists.
+- **Code comments** — the docstring of `core/config.py` still says that `tts` defaults to edge-tts, and `pipeline.py` still marks Kokoro as tentative (D69).
+- **Contract test for free-phone recognizers** — announced in the Testing Conventions, not written.
+- **Third-party licenses** — list the components and their licenses. To check: `misaki[en]`, which Kokoro uses, brings in `phonemizer-fork` (GPL-3.0-or-later).
+- **Architecture Spec** — does not yet describe the web app (D53-D66) or D67-D76: stage 1 is still the LLM parser, the TTS stage still edge-tts. Keep it as the source of truth when it and the README diverge, so it needs its own update pass.
+- **Decision Log** — paste the D63-D76 drafts after D62.
+- Link `docs/pipeline_cli.md` from `experiments/README.md`.
 - Add `.pytest_cache/` to `.gitignore` if missing.
 
 ---
 
 ## Collaboration
 
-- Actively looking for a collaborator specifically for the **TTS and Speech Assessment** components. Relevant prep before they join: dependency extras separation (see Packaging), and keeping PRs/decision log entries for those two stages especially well self-contained (see Codebase Conventions). `docs/pipeline_cli.md` is the quickest way for them to see the whole pipeline run; after MVP step 4, `docker compose up` with no key will be the quickest way to see the app.
+Looking for a collaborator on the **TTS and Speech Assessment** components. The public link is the quickest way to see the app, `docker compose up` to run it locally, and `docs/pipeline_cli.md` to follow the whole pipeline step by step. Useful before they join: separate dependency extras (see Packaging), and self-contained decision entries for those two stages (see Codebase Conventions).
+
+---
+
+## Done
+
+**Pipeline**
+- **Pure functions** — liaison rule engine, elision, unit assembly, alignment (D38), scoring (D39), merge (D40), feedback (D41), calibration math (D11/D24).
+- **G2P + POS tagging** (D26, D30), **Gemini sentence parser** (D27; an optional alternative since D67), **TTS providers + cache + slicing** (D5-D7, D31).
+- **Diagnostic audio set and canonicalizer-bias check** (D10 -> D43-D47): resolved with a documented caveat; `wav2vec2_cnam` is the default free decoder. **`FreePhoneRecognizer` implementations** (D45): Cnam-LMSSC and bofenghuang.
+- **`PipelineConfig`, `PaulouPipeline`, span location** (D48); **edge-tts hang fix** (D49); **manual end-to-end CLI** (D50, `docs/pipeline_cli.md`); **parser cache by sentence text** (D55, used by the Gemini parser only).
+- **Close vs far substitutions** (D64): `phone_similarity.py`, a short confusion table with reason codes.
+- **Rule-based chunker** (D67) replaces Gemini as the default: no API key, the same sentence always gives the same chunks, and a chunk boundary never falls inside an obligatory liaison or an elision. Resolves "Parser non-determinism" and, for the liaisons covered by the hard rule, "Liaison across chunk boundaries" (D51).
+- **Text normalization** (D68): apostrophes, numbers, times, common abbreviations. The learner sees and practises the normalized text.
+- **Local TTS** (D69): Kokoro-82M is the default voice, with word timings from its predicted durations. The slow version is made in the background after preparation (D72).
+
+**Web app**
+- **Backend API and frontend** (D52-D58): FastAPI backend, Vite + React + TS frontend, `docs/web_app.md`.
+- **Whole-sentence practice tab, real tabs, pronunciation guide with example audio** (D59-D62).
+- **Learner result view** (D63): counts, "Needs fixing" / "You did well", one chip per unit opening its sound-by-sound view, "Hear the model" / "Hear yourself" (D65); wording generated in the frontend (D66).
+- **Theme based on the hero image** (D76): cream page, serif for the French, mascot, red tie on liaisons.
+
+**Deployment**
+- **Latency**: synchronous scoring (D15 -> D52, `experiments/results/latency/`). Re-measured on 2 cores through the HTTP API (D74, `experiments/results/latency_http/`): preparation 2-5.3 s, scoring 0.44 s per chunk and 0.78 s per sentence (median), at most 5.5 s with 4 learners scoring at once. Resolves "Sentence preparation latency" and "Concurrent load" for MVP.
+- **Rate limits per client** (D71), checked behind the Space proxy with a laptop and a phone (2026-12-23).
+- **Lexique400 downloaded automatically in Docker** (D73).
+- **Hosting** (D75): one-container Hugging Face Space with the models baked into the image. Public since 2026-12-24.

@@ -1,50 +1,67 @@
 # Running the web app (backend + frontend)
 
-Local, single-user MVP (Decision Log D53). The backend only calls `PaulouPipeline` (D13); the frontend only talks to the backend's `/api`.
+The backend only calls `PaulouPipeline` (D13); the frontend only talks to the backend's `/api`. There are no accounts and no database: prepared sentences live in memory, and recordings are scored without being stored. "D" numbers refer to the project's Decision Log.
 
-Run everything from the package directory (the one containing `core/`, `stages/`, `backend/`, `frontend/`, `pipeline.py`).
+Run everything from the package directory, `paulou/` (the one containing `core/`, `stages/`, `backend/`, `frontend/`, `pipeline.py`).
 
-## Requirements
-
-Same as `docs/pipeline_cli.md` (ffmpeg, espeak-ng, `data/Lexique400.tsv`, `GEMINI_API_KEY` in `.env` at the repo root, internet for edge-tts and the first model download), plus Node 20+ for the frontend (22 tested).
-
-## Option A: Docker Compose
+## With Docker
 
 ```bash
 docker compose up --build        # then open http://localhost:8080
 ```
 
-- Mounts `./data` (Lexique400 and the caches) and a named volume `hf-cache` (the wav2vec2 model, downloaded on first start).
-- The UI says "Loading the speech model" until `/api/health` reports `ready` (~12 s after the container is up, D52).
-- Open it as `http://localhost:8080`: browsers only allow the microphone on `localhost` or `https`.
-- The Docker images were first written without a Docker daemon (validated with `docker compose config` only) and have since been built and run successfully by the author. Safari and Firefox recordings remain untested.
+No API key, and nothing to download by hand.
 
-## Option B: two processes (development)
+- **First start.** The backend downloads the Lexique lexicon (33 MB) into `./data`; the page says "Connecting to the server" meanwhile. It then downloads the phoneme recognizer and the Kokoro voice into the `hf-cache` volume, and the page says "Loading the speech model" until `/api/health` reports `ready`. Later starts only load them, in about 15-20 s.
+- **Address.** Use `http://localhost:8080`: browsers only allow the microphone on `localhost` or `https`.
+- **After a code change**, run the same command again.
+
+The public version runs from a different image, with everything in one container: see [`space/DEPLOY.md`](../paulou/space/DEPLOY.md).
+
+## Without Docker
+
+Install first: [SETUP.md](../SETUP.md). Then, in two terminals:
 
 ```bash
 # backend
-pip install -r backend/requirements-dev.txt
-pip install torch                                  # CPU is enough
-python -m spacy download fr_core_news_sm
 uvicorn backend.api.main:create_default_app --factory --port 8000
 
-# frontend (another terminal)
+# frontend
 cd frontend
-npm install
-npm run dev                                         # http://localhost:5173, proxies /api to :8000
+npm run dev                      # http://localhost:5173, sends /api to port 8000
 ```
 
-## Configuration (environment variables, all optional)
+If `data/Lexique400.tsv` is missing, the backend stops and says so. To let it download the file, set the variable before starting it:
+
+```bash
+export PAULOU_LEXIQUE_AUTO_DOWNLOAD=1          # macOS / Linux
+$env:PAULOU_LEXIQUE_AUTO_DOWNLOAD = "1"        # Windows PowerShell
+```
+
+## Configuration
+
+Environment variables, all optional.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PAULOU_LEXIQUE_PATH` | `data/Lexique400.tsv` | Lexique400 file |
-| `PAULOU_CACHE_DIR` | `data/cache` | parent of `tts/` (D7) and `parser/` (D55) caches |
-| `PAULOU_PHONE_STATS_PATH` | unset | real calibration table (same JSON as `pipeline_cli --phone-stats`). Unset = placeholder stats: the API reports `calibrated=false` and no numeric scores |
-| `PAULOU_TIMING_OFFSET_MS` | `50` | edge-tts word-timing shift (D49) |
-| `PAULOU_CORS_ORIGINS` | `http://localhost:5173` | only needed if the UI is served from another origin |
+| `PAULOU_LEXIQUE_PATH` | `data/Lexique400.tsv` | The lexicon file |
+| `PAULOU_LEXIQUE_AUTO_DOWNLOAD` | off (on in Docker) | `1` downloads the lexicon at startup if it is missing (D73) |
+| `PAULOU_LEXIQUE_URL` | the file on lexique.org | Where to download it from, e.g. a mirror (D73) |
+| `PAULOU_CACHE_DIR` | `data/cache` | Parent folder of the voice cache (D7) and, with the Gemini parser only, the parser cache (D55) |
+| `PAULOU_PRECOMPUTE_SLOW` | on | `0` makes the slow audio only when it is first asked for, instead of in the background after preparation (D72) |
+| `PAULOU_TTS_LIMIT_PER_MINUTE`, `PAULOU_TTS_LIMIT_PER_HOUR` | `20`, `200` | Per client: sentence preparations plus guide audio. `0` = no limit (D71) |
+| `PAULOU_ATTEMPT_LIMIT_PER_MINUTE`, `PAULOU_ATTEMPT_LIMIT_PER_HOUR` | `30`, `300` | Per client: scored recordings. `0` = no limit (D71) |
+| `PAULOU_TRUST_FORWARDED_FOR` | off | `1` tells clients apart by the last `X-Forwarded-For` address. Set it only behind one trusted proxy, and do not expose the backend port then (D71) |
+| `PAULOU_STATIC_DIR` | unset | Folder of a built frontend for the backend to serve at `/`. Used by the single-container image (D75) |
+| `PAULOU_PHONE_STATS_PATH` | unset | A real calibration table (same JSON as `pipeline_cli --phone-stats`). Unset: the API reports `calibrated=false` and no numeric scores |
+| `PAULOU_TIMING_OFFSET_MS` | `50` | Word-timing shift, for the edge-tts voice only (D49) |
+| `PAULOU_CORS_ORIGINS` | `http://localhost:5173` | Only needed if the page is served from another origin |
 
-When a real `phone_stats` file is supplied it must contain every phone the G2P can produce (or the pipeline needs a `fallback_phone_class`): a missing phone makes `calibrate_score` raise and `/api/attempts` answers `scoring_failed`.
+With the Docker setup above, everyone goes through the same nginx and shares one rate-limit count, because `PAULOU_TRUST_FORWARDED_FOR` is off. That is fine for one user on one machine, not for a public server.
+
+A calibration table must contain every phone the pipeline can produce (or the pipeline needs a `fallback_phone_class`). With a phone missing, `/api/attempts` answers `scoring_failed`.
+
+Which parser, voice and recognizer run is set in `core/config.py`, not by a variable.
 
 ## API
 
@@ -53,41 +70,51 @@ All under `/api`. Errors are `{"detail": {"code": "...", "message": "..."}}`.
 | Endpoint | Purpose |
 |---|---|
 | `GET /health` | `{status: warming_up\|ready\|error, calibrated, detail}` |
-| `POST /sentences` `{text}` | prepare a sentence (analyze + normal-speed TTS), synchronous, ~3.5-16 s. Returns `sentence_id`, `chunks[].units[]`. Same text (after whitespace normalization) = same id, prepared once |
-| `GET /sentences/{id}/audio?speed=normal\|slow&chunk=N` or `&unit=ID` | MP3 of the whole sentence, a chunk or a unit. The slow pass (rate 0.7, D6) is made on first request |
-| `POST /attempts` multipart: `sentence_id`, exactly one of `chunk_index` / `unit_id` / `whole_sentence=true` (D59), `audio` | score one recording, synchronous (D52). Returns per-unit `ops` (canonical order, each with `kind` M / S_near / S / D / I and `near_reasons` codes, D64), `feedback_text`, and `score` fields that are `null` until `calibrated` |
-| `GET /guide/audio?text=…` | a short word or phrase read aloud (mp3) for the guide's example buttons (D62). Letters, spaces, apostrophes and hyphens only, at most 40 characters (`max_guide_text_chars`); anything else is `422 invalid_guide_text`. Uses the TTS cache (D7), needs the same network access as sentence preparation |
+| `POST /sentences` `{text}` | Prepares a sentence, at most 300 characters: normalizes the text (numbers, abbreviations, D68), splits it, makes the normal-speed audio. Synchronous. Returns `sentence_id`, `text` (normalized) and `chunks[].units[]`. The same text gives the same id and is prepared once |
+| `GET /sentences/{id}/audio?speed=normal\|slow&chunk=N` or `&unit=ID` | MP3 of the whole sentence, a chunk or a unit. The slow version (rate 0.7, D6) is made in the background after preparation; a request that comes earlier waits for it (D72) |
+| `POST /attempts` multipart: `sentence_id`, exactly one of `chunk_index` / `unit_id` / `whole_sentence=true` (D59), `audio` | Scores one recording, synchronously (D52). Returns per-unit `ops` (in the order of the expected sounds, each with `kind` M / S_near / S / D / I and `near_reasons` codes, D64), `feedback_text`, and `score` fields that are `null` until `calibrated` |
+| `GET /guide/audio?text=…` | A short word or phrase read aloud (MP3), for the guide's example buttons (D62). Letters, spaces, apostrophes and hyphens only, at most 40 characters |
 
-Error codes: `empty_text`, `text_too_long`, `no_content`, `text_not_supported`, `preparation_failed` (502), `sentence_not_found` (404, prepared sentences live in memory: prepare again), `chunk_not_found`, `unit_not_found`, `invalid_target`, `model_not_ready` (503), `bad_audio`, `audio_too_short`, `audio_too_long`, `audio_too_large` (413), `scoring_failed` (500).
+| Status | Error codes |
+|---|---|
+| 404 | `sentence_not_found` (sentences live in memory: prepare it again), `chunk_not_found`, `unit_not_found` |
+| 413 | `audio_too_large` |
+| 422 | `empty_text`, `text_too_long`, `no_content`, `text_not_supported`, `invalid_target`, `invalid_guide_text`, `bad_audio`, `audio_too_short`, `audio_too_long` |
+| 429 | `rate_limited`, with a `Retry-After` header |
+| 500 | `scoring_failed` |
+| 502 | `preparation_failed`, `audio_unavailable` |
+| 503 | `model_not_ready` |
+
+**Speed**, measured on 2 laptop cores (D74): 2-5.3 s to prepare a sentence, 0.44 s to score a chunk and 0.78 s a whole sentence (medians). The slow audio is ready about 3-8 s after preparation. Details in [`latency_http/RESULTS.md`](../paulou/experiments/results/latency_http/RESULTS.md).
 
 ## Tests
 
 ```bash
-pytest tests/unit tests/api            # backend; no network, no models
-cd frontend && npm test                # Vitest
+pytest tests/unit tests/api            # backend: no network, no speech model
+cd frontend && npm test                # frontend
 ```
 
-Browser smoke test (real Chromium, fake microphone, the real FastAPI app with a stub pipeline):
+Browser smoke test: a real Chromium with a fake microphone, and the real backend with a stub pipeline. In three terminals:
 
 ```bash
-uvicorn tests.api.e2e_app:app --port 8000 &
-cd frontend && npm run build && npx vite preview --port 4173 &
-PAULOU_CHROMIUM=/path/to/chromium node e2e/smoke.mjs
+uvicorn tests.api.e2e_app:app --port 8000
+cd frontend && npm run build && npx vite preview --port 4173
+cd frontend && PAULOU_CHROMIUM=/path/to/chromium node e2e/smoke.mjs
 ```
 
-## What the UI shows, and what it does not
+## What the interface shows
 
-- **Score line**: "x/y words correct · a/b sounds correct · n close". Counts only, no numeric score while `calibrated=false` (D57).
-- **Needs fixing** (first) and **You did well**: at most 2 items each, far errors before near ones, an empty box is hidden. Praise is concrete (a hard sound done right, an all-correct word, a list of correct sounds); there is no comparison with earlier attempts.
-- **Word chips** (one per pronunciation unit; ok / close / error). Clicking one opens a card with the sound-by-sound track changes (expected sound is the spine: correct, close, replaced, missing, extra), its own boxes, **Hear the model** and **Hear yourself**. The first non-ok unit opens by itself.
-- Wording is generated in the frontend from the ops (`learnerText.tsx`, English). `feedback_text` stays in the API but this view does not show it (partly supersedes D57).
-- Near vs far is decided in the backend by `stages/speech_assessment/phone_similarity.py` (a short hand-written table of common French confusions, each with its reasons; any pair not in it is far; no model, D64); the API sends `kind` and reason codes, the frontend only maps them to sentences. `confidence` is not exposed.
-- **Hear yourself** decodes the recording in the browser (Web Audio) and plays the slice between the unit's first and last timestamp (+80 ms padding). It depends on the recognizer timestamps (D37) lining up with the upload; this has only been checked with the stub pipeline, and not in Safari or Firefox.
-- Known limits are explained next to a result when the pattern appears: extra sounds that may be a cross-chunk liaison (D51), a dropped schwa (D50 finding), an extra consonant after a nasal vowel (D47).
-- Not built: the audio-timeline view (D37 view 2), the expert/debug drawer, progress tracking, auth.
+- **Practice** has one tab per chunk plus **Whole sentence** (D59). In a chunk tab, the learner drills the whole chunk or one unit. A red tie marks the words joined by a liaison (D76).
+- **Results** start with counts: "x/y words correct · a/b sounds correct · n close". There is no numeric score while `calibrated=false` (D57).
+- **Needs fixing** comes first, then **You did well**, with at most 2 items each and the largest errors first.
+- **One chip per word or linked pair.** A chip opens its sound-by-sound view (correct, close, replaced, missing, extra), with **Hear the model** and **Hear yourself**. The first unit with a problem opens by itself.
+- **Pronunciation guide** (D60): each French sound with how to make it, spellings and examples to listen to, plus linking, elision and rhythm. Its content is in `frontend/src/guideData.ts`. Switching tabs keeps the current practice.
 
-## UI
+Where things are decided: close or replaced, in the backend (`stages/speech_assessment/phone_similarity.py`, a short hand-written table, D64); all wording, in the frontend (`learnerText.tsx`, D66). `feedback_text` stays in the API but is not displayed.
 
-- **Practice** tab: one tab per chunk plus a **Whole sentence** tab (D59). In a chunk tab you can drill the whole chunk or a single unit; in the sentence tab you record the whole sentence and the results are grouped by chunk.
-- **Pronunciation guide** tab (D60): static reference of French sounds (IPA, how to make each, spellings, examples) and of linking, elision and rhythm. Content lives in `frontend/src/guideData.ts`; it needs no pipeline. Each example has a play button that reads the word with the reference voice (D62); the sounds themselves have no audio, because TTS cannot pronounce a bare IPA symbol. Switching tabs keeps the current practice state.
-- Whole-sentence scoring has only been exercised with the stub pipeline and unit tests, not with a real recording on the real model. A link across a chunk boundary is still shown as an extra sound (D51).
+## Known limits
+
+- **Browsers:** tested in Chrome on a laptop and a phone. Safari and Firefox are untested.
+- **"Hear yourself"** cuts the recording at the recognizer's timestamps, plus 80 ms on each side (D65). How closely the cut matches the word has not been measured.
+- **Expected mistakes** are explained next to the result when they appear: an extra sound that may link to the next chunk (D51), a dropped optional *e*, an extra consonant after a nasal vowel (D47).
+- **Not built:** a view of the recording along time (D37), progress tracking, accounts.

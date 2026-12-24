@@ -1,157 +1,93 @@
-# Setup
+# Setup without Docker
 
-Instructions to get the repo running locally, as it stands right now
-(Roadmap build order steps 1–2, plus the sentence-parser and core-TTS
-halves of step 3 — TTS caching and audio slicing are still pending). This
-will grow further once the GOP scorer and free-phone recognizer exist —
-see the note at the bottom.
+For working on the code. **To just run Paulou, use Docker instead** (see the [README](README.md#run-it-locally)): it needs none of the steps below.
 
-## Prerequisites
+These steps cover installing. Running and configuring the app is in [docs/web_app.md](docs/web_app.md); the command line is in [docs/pipeline_cli.md](docs/pipeline_cli.md).
 
-- **Python 3.10 or later.** Required because the codebase uses the `X | Y`
-  union-type syntax (PEP 604) directly in dataclass fields (e.g.
-  `LiaisonConsonant | None`), which needs Python 3.10+. Developed and
-  tested against Python 3.12.3 — anything 3.10+ should work, but 3.10/3.11
-  haven't been explicitly verified yet.
-- **`espeak-ng`** — a system package, NOT a pip dependency. Used as the G2P
-  fallback in `paulou/stages/chunk_analyzer/g2p/lexique_espeak.py`. Install via your OS
-  package manager:
-  ```bash
-  apt install espeak-ng        # Debian/Ubuntu
-  brew install espeak-ng       # macOS
-  ```
-  **Windows:** download an installer from
-  [github.com/espeak-ng/espeak-ng/releases](https://github.com/espeak-ng/espeak-ng/releases)
-  and make sure the folder containing `espeak-ng.exe` is added to your PATH
-  — confirmed via real testing that a missing/misconfigured PATH here
-  originally surfaced as a cryptic `[WinError 2] The system cannot find the
-  file specified`; this now raises a clear `RuntimeError` instead.
-  Not required just to get the repo running — tests that need it are
-  skipped automatically if it's missing (see `paulou/tests/README.md`).
-- **`ffmpeg`** (or `avconv`) — a system package, NOT a pip dependency.
-  Used by `pydub` for audio slicing
-  (`paulou/stages/tts/audio_slicing.py`, Decision Log D5). Install via:
-  ```bash
-  apt install ffmpeg        # Debian/Ubuntu
-  brew install ffmpeg       # macOS
-  ```
-  **Known future risk:** `pydub` depends on the stdlib `audioop` module,
-  which is REMOVED (not just deprecated) in Python 3.13+. Fine on the
-  Python 3.12.3 this was developed against; revisit before upgrading past
-  3.12. Not required just to get the repo running — tests that need it are
-  skipped automatically if it's missing. Used by the sentence parser
-  (`paulou/stages/parsing/gemini_parser.py`). Get one at
-  [aistudio.google.com/apikey](https://aistudio.google.com/apikey). Also
-  not required just to get the repo running — tests that need it are
-  skipped automatically if it's missing (see step 5 below for where it
-  goes).
-- **An Azure Speech resource key + region.** Used by TTS
-  (`paulou/stages/tts/azure_tts.py`). Create a Speech resource at
-  [portal.azure.com](https://portal.azure.com) to get these. Also not
-  required just to get the repo running — skipped automatically if
-  missing.
+## What you need first
 
-## Steps
+| | Version | Notes |
+|---|---|---|
+| Python | **3.11 or 3.12** | 3.11 is what the Docker images use. The pinned torch has no build for 3.10, and the default voice (Kokoro) does not support 3.13. |
+| Node.js | 20 or later | Only for the frontend. The Docker images use 22. |
+| ffmpeg | any recent | Reads browser recordings and cuts the reference audio. |
+| espeak-ng | any recent | Gives the phonemes of words missing from the lexicon. |
 
-1. **Clone/unzip the repo** and `cd` into the root (the directory this
-   file is in — the one containing `paulou/`, `docs/`, `README.md`):
+ffmpeg and espeak-ng are system packages, not pip packages:
+
+```bash
+sudo apt install ffmpeg espeak-ng      # Debian / Ubuntu
+brew install ffmpeg espeak-ng          # macOS
+```
+
+On Windows, install both and add the folders holding `ffmpeg.exe` and `espeak-ng.exe` to your PATH. The espeak-ng installer is on its [releases page](https://github.com/espeak-ng/espeak-ng/releases).
+
+## Install
+
+From the repository root (the folder holding this file):
+
+1. **Create a virtual environment.**
    ```bash
-   cd Paulou
+   python3.11 -m venv .venv
+   source .venv/bin/activate           # macOS / Linux
+   .venv\Scripts\activate              # Windows
    ```
 
-2. **Create a virtual environment** (keeps this project's dependencies
-   isolated from anything else on your machine):
+2. **Install torch (CPU build) first.** Otherwise a later step may pull the much larger default build.
    ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate        # macOS/Linux
-   # .venv\Scripts\activate         # Windows
+   pip install --extra-index-url https://download.pytorch.org/whl/cpu torch -c paulou/backend/constraints.txt
    ```
 
-3. **Install Python dependencies:**
+3. **Install the app, the test tools and the default voice.** Keep the `-c` option: it pins the few packages whose newer versions broke a build.
    ```bash
-   pip install -r requirements-dev.txt
+   pip install -r requirements-dev.txt -r paulou/backend/requirements-kokoro.txt -c paulou/backend/constraints.txt
    ```
 
-4. **Download the French spaCy model** (a separate step — spaCy model
-   packages aren't pulled in by `pip install spacy` alone):
+4. **Download the French spaCy model.**
    ```bash
    python -m spacy download fr_core_news_sm
    ```
-   If that command fails in your environment (e.g. restricted network
-   access — this is how it had to be done in the environment these stages
-   were originally built and tested in), install the model wheel directly
-   instead:
+
+5. **Get the French lexicon** (Lexique, 33 MB, not in the repository). Either download [Lexique400.tsv](https://lexique.org/databases/Lexique400/Lexique400.tsv) into `paulou/data/`, or let the backend fetch it on its first start by setting `PAULOU_LEXIQUE_AUTO_DOWNLOAD=1`.
+
+6. **Install the frontend.**
    ```bash
-   pip install https://github.com/explosion/spacy-models/releases/download/fr_core_news_sm-3.8.0/fr_core_news_sm-3.8.0-py3-none-any.whl
+   cd paulou/frontend
+   npm ci
    ```
 
-5. **Set up your `.env` file** (needed for the sentence parser's and TTS's
-   contract tests, and for actually calling `GeminiSentenceParser` /
-   `AzureTTSProvider`). Copy the example and fill in your real values:
-   ```bash
-   cp .env.example .env
-   ```
-   Then edit `.env` (repo root — same directory as this file, NOT inside
-   `paulou/`) so it contains:
-   ```
-   GEMINI_API_KEY=your-real-key-here
-   AZURE_SPEECH_KEY=your-real-key-here
-   AZURE_SPEECH_REGION=your-region-here
-   ```
-   Both `gemini_parser.py` and `azure_tts.py` find this automatically via
-   `python-dotenv`, regardless of which directory you run commands from.
+The speech models (the phoneme recognizer and the voice) download by themselves the first time the app runs.
 
-6. **Run the tests** to confirm everything works. Tests live inside the
-   `paulou/` package directory (no packaging / `pip install -e .` set up
-   yet, so imports resolve relative to running from inside `paulou/`):
-   ```bash
-   cd paulou
-   pytest tests/unit -v              # fast suite
-   pytest tests/model -v -m model    # slow suite — loads the real spaCy model
-   pytest tests/contract -v --ignore=tests/contract/test_edge_tts_provider_contract.py
-   ```
-   All 95 tests should pass (74 fast + 12 model + 9 contract) if
-   `espeak-ng`, `ffmpeg`, the spaCy model, `GEMINI_API_KEY`, and
-   `AZURE_SPEECH_KEY`/`REGION` are all set up. If any is missing, the
-   tests that need it are skipped, not failed — except a contract test
-   will genuinely fail (not skip) if its credential is set but
-   invalid/out of quota, since at that point a real API call is
-   attempted. See `paulou/tests/README.md` for what each individual test
-   checks.
+## Check that it works
 
-   **Run separately, not as part of the above:**
-   `tests/contract/test_edge_tts_provider_contract.py` (4 tests) — no
-   credential needed for edge-tts, so it isn't skipped the same way; it
-   does a fast reachability pre-check instead. On a restrictive
-   network/proxy this can still hang rather than skip cleanly (confirmed
-   in the sandboxed environment this was built in) — run it on its own
-   and kill it if it hangs, rather than folding it into a routine
-   full-suite run.
+From the `paulou/` folder; every Python command runs from there:
 
-7. **Run the code directly**, if you want to explore interactively (still
-   from inside `paulou/`):
-   ```bash
-   python3
-   >>> from stages.chunk_analyzer.liaison.rule_engine import apply_liaison_rules
-   >>> apply_liaison_rules([("les", "DET"), ("amis", "NOUN")])
-   ```
+```bash
+pytest tests/unit tests/api            # fast: no network, no speech model
+pytest tests/model                     # loads the real spaCy model
+cd frontend && npm test
+```
 
-## What's NOT needed yet (but will be)
+Tests that need ffmpeg, espeak-ng or the lexicon are skipped, not failed, when it is missing.
 
-Per the Codebase Conventions note ("Dependency management"), heavier,
-stage-specific dependencies are meant to be added as separate extras groups
-once those stages are actually built — not bundled in up front:
+Then start the app: [docs/web_app.md](docs/web_app.md#without-docker).
 
-- **TTS caching + audio slicing** (rest of build order step 3, Decision Log
-  D5/D7): the core `synthesize()` call is implemented; hash-based caching
-  and chunk/unit-level audio slicing with fade-in/out are not — see
-  `azure_tts.py`'s docstring. Slicing will need an audio-manipulation
-  dependency (e.g. `pydub`) not yet added.
-- **GOP scorer** (build order step 4): Kaldi (with its own non-Python
-  setup — see `docs/kaldi_setup.md`, not written yet) and/or PyTorch for
-  `gop-ft`.
-- **Free-phone recognizer** (post-MVP, Decision Log D19): PyTorch +
-  HuggingFace `transformers` for `Cnam-LMSSC/wav2vec2-french-phonemizer`.
+## Optional: other parsers and voices
 
-None of this is installed or pinned yet — `requirements-dev.txt` will grow
-(or split into extras) as each of those stages gets built, in build order.
+Paulou needs no API key. Two alternatives do, and are only used if you select them in `paulou/core/config.py`:
+
+| Alternative | Needs |
+|---|---|
+| Gemini sentence parser (`parser = "gemini"`) | `GEMINI_API_KEY` |
+| Azure voice (`tts = "azure_neural"`) | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` |
+
+Copy `.env.example` to `.env` at the repository root and fill in what you need. `.env` must never be committed.
+
+A third voice, `tts = "edge_tts"`, needs no key but calls an unofficial online service. It is also the way to run on Python 3.13, without Kokoro.
+
+The tests in `tests/contract` call these services for real. They are skipped without credentials, except the edge-tts one, which can hang on a restricted network, so run it on its own:
+
+```bash
+pytest tests/contract --ignore=tests/contract/test_edge_tts_provider_contract.py
+pytest tests/contract/test_edge_tts_provider_contract.py
+```

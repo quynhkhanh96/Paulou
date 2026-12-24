@@ -653,6 +653,25 @@ Every request to a limited endpoint counts, including one answered from a cache 
 - Recordings are not stored (`POST /attempts` scores them in memory), as the Space README says; this must stay true if logging changes.
 **Status:** Draft (2026-12-17); PRO chosen (2026-12-21); deployed as a private Space and working on laptop and phone (2026-12-23); per-client rate limits checked behind the Space proxy (2026-12-23). Still to do before going public: the theme rework, then switch the Space to Public. Resolves the host part of Roadmap "MVP — next work" item 4 once the checks in `space/DEPLOY.md` pass.
 
+### D76 — [REVERSAL of the visual style in D58] The interface follows the README hero image
+**Decision:** The pink-peach-purple glassmorphism of D58 is replaced by the look of the README hero image:
+- **Colour:** a flat cream page (`#fdf6e6`), off-white panels with a thin sand border, slate blue for actions, vermilion for the active tab, the liaison tie and the recording state. No gradient, blur or shadow.
+- **Type:** Literata (serif, `@fontsource-variable/literata`) for the French being practised; Figtree stays for the interface.
+- **Mascot:** redrawn as inline SVG (`frontend/src/Mascot.tsx`). It stands on the line under the main tabs, and its leaf and sound waves move while a sentence is being prepared (still under `prefers-reduced-motion`).
+- **Liaison tie:** `frontend/src/Words.tsx` draws a red tie between the words of a `liaison_group`, in the unit buttons and the result chips. The space stays real text, so accessible names are unchanged.
+- **Result kinds (D63):** each keeps its own colour and shape, with hues adjusted to the cream page (correct is green instead of teal). Emoji are removed, except 🔊 and 🐢 on "Listen" and "Listen slowly" (kept at Khanh's request).
+- **Slow playback note:** a line under the two listen buttons says that "Listen slowly" can take a few seconds to start the first time on a long sentence (the wait accepted in D72).
+- **Elision text:** `frontend/src/unitText.ts` writes elision groups without a space ("l'ami", previously "l' ami").
+**Rationale:** The app and its public presentation (README, Space, posts) should look like one product, and the red tie shows a liaison where the learner reads it.
+**Alternatives considered:**
+- Cropping the mascot out of the hero JPEG (rejected: about 170 px wide, letters overlap it, and a binary file may be refused by a plain git push to the Space).
+- Fraunces, Young Serif or Gelasio for the French (not chosen: compared side by side, Literata was the closest to the hero lettering).
+**Tradeoff accepted:**
+- The tie marks only liaisons that the rule engine merges into a group; missed ones (e.g. "aux agriculteurs") show no tie.
+- The sentence title and the chunk tabs are plain text, without ties.
+- One more font to load (about 50 kB for Latin text). Light theme only.
+**Status:** Draft (2026-12-24); implemented, waiting for Khanh's approval of the look. Checked in the sandbox with Vitest, a production build and the browser smoke test on the stub backend; not yet checked on the live Space.
+
 ---
 
 ## Engineering / codebase architecture
