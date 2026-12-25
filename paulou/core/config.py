@@ -13,14 +13,12 @@ ways, both discussed in chat:
   from real data (D47's canonicalizer-bias comparison against
   "wav2vec2_bofenghuang"), not arbitrarily.
 
-`parser` defaults to "rule_based" (D67), not the LLM parser the
-Architecture Spec describes ("gemini", D27): same sentence, same chunks, no
+`parser` defaults to "rule_based" (D67), not the LLM parser
+("gemini", D27): same sentence, same chunks, no
 network call and no API key.
 
-`tts` defaults to "edge_tts" (D31), not "azure_neural" as the Architecture
-Spec's original example showed -- no Azure Speech API key is currently
-provisioned (same reasoning as D43's TTS-for-diagnostics decision), and
-edge_tts needs no API key to run.
+`tts` defaults to "kokoro" (D69): it runs locally, with no API key and no
+online service.
 """
 
 from dataclasses import dataclass

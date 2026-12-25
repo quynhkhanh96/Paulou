@@ -651,7 +651,7 @@ Every request to a limited endpoint counts, including one answered from a cache 
 - After 48 h without visitors, the next visitor waits for the container to start and load the models (about the startup time measured locally).
 - The image was not built in the sandbox: Docker Hub cannot be reached from there. Only the Python parts are tested (static mount, prefetch, sync).
 - Recordings are not stored (`POST /attempts` scores them in memory), as the Space README says; this must stay true if logging changes.
-**Status:** Draft (2026-12-17); PRO chosen (2026-12-21); deployed as a private Space and working on laptop and phone (2026-12-23); per-client rate limits checked behind the Space proxy (2026-12-23). Still to do before going public: the theme rework, then switch the Space to Public. Resolves the host part of Roadmap "MVP — next work" item 4 once the checks in `space/DEPLOY.md` pass.
+**Status:** Draft (2026-12-17); PRO chosen (2026-12-21); deployed as a private Space and working on laptop and phone (2026-12-23); per-client rate limits checked behind the Space proxy (2026-12-23); public since 2026-12-24 at https://khanhdtq-paulou.hf.space/. Resolves the host part of Roadmap "MVP — next work" item 4 once the checks in `space/DEPLOY.md` pass.
 
 ### D76 — [REVERSAL of the visual style in D58] The interface follows the README hero image
 **Decision:** The pink-peach-purple glassmorphism of D58 is replaced by the look of the README hero image:
@@ -670,7 +670,40 @@ Every request to a limited endpoint counts, including one answered from a cache 
 - The tie marks only liaisons that the rule engine merges into a group; missed ones (e.g. "aux agriculteurs") show no tie.
 - The sentence title and the chunk tabs are plain text, without ties.
 - One more font to load (about 50 kB for Latin text). Light theme only.
-**Status:** Draft (2026-12-24); implemented, waiting for Khanh's approval of the look. Checked in the sandbox with Vitest, a production build and the browser smoke test on the stub backend; not yet checked on the live Space.
+**Status:** Locked in for MVP (Khanh, 2026-12-24). Checked with Vitest, a production build and the browser smoke test on the stub backend, then by Khanh on the live Space, on laptop and phone.
+
+### D77 — A hyphenated word is one word in the Chunk Analyzer
+**Decision:** `stages/chunk_analyzer/hyphenated_words.py::join_hyphenated_words` (pure) puts back together the pieces spaCy makes of a hyphenated word ("Excusez-moi", "puis-je", "a-t-il", "Allez-y", "quarante-cinq"), before the liaison rules and G2P. The word becomes one unit and keeps the POS of its first piece. Lexique400 is tried on the whole word, then eSpeak NG. In the eSpeak fallback: leading hyphens are removed, a final "-y" is read as "-i" (eSpeak says "i grec" otherwise), and /y/ before /i/ is written /ɥ/, as in Lexique.
+**Rationale:**
+- Found by Khanh on the live Space (2026-12-25): "-moi" and "-je" had no phonemes. The pieces are not in Lexique, and eSpeak read the leading hyphen as a command-line option and failed silently.
+- The sounds between the pieces exist only in the whole word: "sont-ils" is /sɔ̃til/, "prends-en" /pʁɑ̃zɑ̃/.
+- The TTS times a hyphenated word as one word, so the clip of "-moi" was already the clip of "Excusez-moi".
+- User text no longer reaches the eSpeak command line with a hyphen in front.
+**Alternatives considered:** Keep the pieces as units and only strip the hyphen (rejected: "sont" + "ils" loses the /t/, "-t" is read as the letter "té", and the clips cannot be separated).
+**Tradeoff accepted:**
+- The parts cannot be practised separately, and no red tie shows the liaison inside the word.
+- These words now often come from eSpeak, whose vowels may differ from Lexique's in some words.
+- Checked on about 15 phrases with the real spaCy and eSpeak, and on one sentence on the live Space ("Excusez-moi, où puis-je trouver le bus ?"). Scoring of these words was not checked separately.
+**Status:** Implemented (2026-12-25); checked by Khanh on the live Space the same day.
+
+### D78 — A liaison consonant already pronounced in the first word is not added again
+**Decision:** When `assemble_units` builds a `liaison_group`, it looks at the last phoneme of the first word:
+- already the liaison consonant: nothing is added ("sept heures" /sɛtœʁ/, "cet ami" /sɛtami/, "leur ami" /lœʁami/);
+- its voiceless form (/s/ for /z/, /f/ for /v/): it is replaced ("six heures" /sizœʁ/, "neuf ans" /nœvɑ̃/);
+- otherwise the consonant is inserted, as before ("les amis" /lezami/).
+In the rule engine, a final "f" links only in "neuf" before "ans", "heures", "hommes" and "autres" ("neuf amis" stays /nœf ami/).
+**Rationale:** The consonant was always inserted, on the assumption that it is silent in the first word alone. For words that pronounce it, the expected phonemes held it twice (/sɛttœʁ/, /siszœʁ/, /lœʁʁami/), so a correct reading was shown with a missing sound. Times, ages, "cet" and "leur" are common in learners' sentences.
+**Alternatives considered:** A list of the words concerned (rejected: the phonemes already tell, and a list would miss some).
+**Tradeoff accepted:**
+- "sept heures" or "cet ami" is really an enchaînement (the consonant is always pronounced), but is still shown as a liaison with a red tie.
+- "premier étage" keeps /e/ before the /ʁ/, where speakers say /ɛ/.
+**Status:** Implemented (2026-12-25); checked by Khanh on the live Space the same day ("Il est sept heures.", "J'ai dix ans.", "Cet ami est là.").
+
+### D79 — Models are pinned to a Hugging Face commit
+**Decision:** The two recognizers and Kokoro (config, weights and voice) are loaded at a fixed commit, written in the file of each implementation. Kokoro's package has no `revision` argument, so `kokoro_tts.py` downloads the three files with `hf_hub_download(..., revision=...)` and passes their paths.
+**Rationale:** The Space image downloads the models at build time (D75), so any rebuild could bring in a changed model unnoticed, as happened with torch (D75). A changed recognizer would also invalidate a future calibration (D11).
+**Tradeoff accepted:** Model fixes published upstream no longer arrive by themselves; the commit has to be changed by hand. Lexique400 is still not pinned (D73).
+**Status:** Implemented (2026-12-25). The commits are the latest ones on that date, older than the first Space build, so the models in use do not change. The Space was rebuilt with the pinned downloads and runs (2026-12-25).
 
 ---
 

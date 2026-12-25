@@ -25,6 +25,10 @@ development keeps using `docker-compose.yml`.
 Later updates: run step 2 again (`sync_to_space.py` replaces the app files, so
 files deleted here disappear there too).
 
+While the Space rebuilds, the old version stays online. Wait until the Space
+page shows "Running" on the new commit, then reload the app and prepare the
+sentence again: a page left open keeps its old result.
+
 ## Checks on the live Space
 
 - The page loads, "Loading the speech model" disappears, a sentence

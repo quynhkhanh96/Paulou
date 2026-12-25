@@ -86,3 +86,11 @@ def test_get_liaison_consonant_mapping():
     assert get_liaison_consonant("grand") == "t"
     assert get_liaison_consonant("un") == "n"
     assert get_liaison_consonant("amie") is None
+
+
+def test_final_f_links_only_in_neuf_before_a_few_words():
+    # "neuf ans" /nœvɑ̃/ but "neuf amis" /nœfami/ (D78)
+    (ans,) = apply_liaison_rules([("neuf", "NUM"), ("ans", "NOUN")])
+    assert (ans.applies, ans.consonant) == (True, "v")
+    (amis,) = apply_liaison_rules([("neuf", "NUM"), ("amis", "NOUN")])
+    assert amis.applies is False

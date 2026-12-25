@@ -41,6 +41,12 @@ def test_missing_lexicon_file_raises():
         LexiqueEspeakG2P("/nonexistent/path/lexicon.tsv")
 
 
+def test_parse_espeak_ipa_writes_the_glide_like_lexique():
+    # "lui" -> l_y_ˈi
+    assert _parse_espeak_ipa("l_y_ˈi") == ["l", "ɥ", "i"]
+    assert _parse_espeak_ipa("l_ˈy") == ["l", "y"]
+
+
 # --- _parse_espeak_ipa (pure function, tested on canned strings — no ------
 # --- binary needed; strings taken from real `espeak-ng --ipa=1` output) ----
 
@@ -154,3 +160,30 @@ def test_from_lexique400_elided_clitics_are_real_dictionary_entries():
     phonemes, source = g2p.phonemize("l'")
     assert source == "dict"
     assert phonemes == ["l"]
+
+
+@espeak_installed
+@pytest.mark.parametrize(
+    "word, expected",
+    [
+        ("Excusez-moi", "ɛkskyzemwa"),
+        ("puis-je", "pɥiʒ"),
+        ("a-t-il", "atil"),
+        ("sont-ils", "sɔ̃til"),
+        ("est-ce", "ɛs"),
+        ("allez-y", "alezi"),
+        ("vas-y", "vazi"),
+    ],
+)
+def test_espeak_reads_hyphenated_words_as_one(word, expected):
+    phonemes, source = LexiqueEspeakG2P(lexicon={}).phonemize(word)
+    assert source == "espeak"
+    assert "".join(phonemes) == expected
+
+
+@espeak_installed
+def test_leading_hyphen_is_not_read_as_an_espeak_option():
+    # "-moi" used to give no phonemes at all
+    g2p = LexiqueEspeakG2P(lexicon={})
+    assert g2p.phonemize("-moi")[0] == ["m", "w", "a"]
+    assert g2p.phonemize("-")[0] == []

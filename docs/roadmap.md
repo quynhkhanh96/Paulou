@@ -4,7 +4,7 @@ Forward-looking list of what's not done yet — deferred decisions, open design 
 
 ---
 
-## Where things stand (2026-12-24)
+## Where things stand (2026-12-25)
 
 **The MVP is public: <https://khanhdtq-paulou.hf.space/>** (Hugging Face Space, D75). Both release targets of D70 are met: (1) a public link that needs no install, and (2) `git clone` + `docker compose up` for collaborators, with no API key and nothing to download by hand.
 
@@ -17,7 +17,7 @@ What it is not yet: its answer quality (chunking, liaison, schwa, close/far soun
 ## Next — around the launch
 
 1. **Demo video**, added to the README after "How it works for a learner".
-2. **Remaining docs** (list under "Documentation" below). README, `LICENSE`, `CONTRIBUTING.md`, `SETUP.md`, `requirements-dev.txt`, `docs/web_app.md`, `docs/pipeline_cli.md`, the Codebase Conventions and the Architecture Spec were updated on 2026-12-24.
+2. **Remaining docs** (list under "Documentation" below). README, `LICENSE`, `CONTRIBUTING.md`, `SETUP.md`, `requirements-dev.txt`, `docs/web_app.md`, `docs/pipeline_cli.md`, the Codebase Conventions and the Architecture Spec are up to date (2026-12-25).
 3. **Browser check.** Chrome works on a laptop and a phone (2026-12-24). Safari and Firefox are still untested (D56); once they are, update the browser line in the README and in `space/README.md`.
 4. **"Hear yourself" timing by ear** with the real model: does the cut match the word (D65)? Same check for the reference clips of about 5 sentences (D69): `python -m experiments.runners.pipeline_cli reference "..." --out-dir out/ref`; if they are consistently early or late, try `--timing-offset-ms`.
 5. **Numbers from the live Space** (optional): peak memory while scoring, and one `benchmark_http.py` run. All latency figures so far come from a laptop pinned to 2 cores (D74). Steps in `space/DEPLOY.md`.
@@ -54,7 +54,7 @@ The interface already warns the learner about optional schwa, nasal vowels and s
 - **Browser recording to WAV: client-side vs server-side.** Converted on the server for now (`audio_convert.py`, D56).
 - **UX flow beyond the practice screens.** Onboarding and a post-practice review/summary are not designed.
 - **`PronunciationUnit.syllables` and `.note` have no owning stage** (also `Chunk.ipa_full`/`stress_syllable`, dropped from the model in D48 for the same reason).
-- **Packaging.** No `pyproject.toml`, so the `paulou[free-decode]`, `paulou[experiments]` and `paulou[record]` extras mentioned in D43/D45 do not exist yet. No lock file either: `backend/constraints.txt` pins torch, transformers and spaCy only, after an unpinned torch broke the first Space build (D75). The model files are not pinned either: the recognizers and Kokoro are loaded without a `revision`, so a rebuild takes the latest version on Hugging Face.
+- **Packaging.** No `pyproject.toml`, so the `paulou[free-decode]`, `paulou[experiments]` and `paulou[record]` extras mentioned in D43/D45 do not exist yet. No lock file either: `backend/constraints.txt` pins torch, transformers and spaCy only, after an unpinned torch broke the first Space build (D75). The model files are pinned to a Hugging Face commit (D79).
 - **Registry-import convention for Codebase Conventions.** `pipeline.py::_STAGE_MODULES` (D48) is how implementations get imported now; `free_decode/__init__.py` still imports its two modules for the experiments runners. Decide whether to keep both or document one.
 
 ---
@@ -84,11 +84,9 @@ The interface already warns the learner about optional schwa, nasal vowels and s
 
 ## Documentation / repo hygiene
 
-- **`tests/Test.md`** — its "How to run" part still says that no `tests/api` exists.
-- **Code comments** — the docstring of `core/config.py` still says that `tts` defaults to edge-tts, and `pipeline.py` still marks Kokoro as tentative (D69).
-- **Contract test for free-phone recognizers** — announced in the Testing Conventions, not written.
+- **Contract test for free-phone recognizers** — not written; the diagnostic set is the natural data for it (Testing Conventions).
 - **Third-party licenses** — list the components and their licenses. To check: `misaki[en]`, which Kokoro uses, brings in `phonemizer-fork` (GPL-3.0-or-later).
-- **Decision Log** — paste the D63-D76 drafts after D62.
+- **Decision Log** — paste the D63-D79 drafts after D62.
 - Link `docs/pipeline_cli.md` from `experiments/README.md`.
 - Add `.pytest_cache/` to `.gitignore` if missing.
 
@@ -110,6 +108,7 @@ Looking for a collaborator on the **TTS and Speech Assessment** components. The 
 - **Close vs far substitutions** (D64): `phone_similarity.py`, a short confusion table with reason codes.
 - **Rule-based chunker** (D67) replaces Gemini as the default: no API key, the same sentence always gives the same chunks, and a chunk boundary never falls inside an obligatory liaison or an elision. Resolves "Parser non-determinism" and, for the liaisons covered by the hard rule, "Liaison across chunk boundaries" (D51).
 - **Text normalization** (D68): apostrophes, numbers, times, common abbreviations. The learner sees and practises the normalized text.
+- **Hyphenated words** (D77): "Excusez-moi" or "puis-je" is one word; its pieces used to have no phonemes. **Liaison consonants already pronounced** (D78): "sept heures", "six heures", "cet ami" no longer expect the consonant twice. Both checked on the live Space (2026-12-25).
 - **Local TTS** (D69): Kokoro-82M is the default voice, with word timings from its predicted durations. The slow version is made in the background after preparation (D72).
 
 **Web app**
@@ -123,3 +122,4 @@ Looking for a collaborator on the **TTS and Speech Assessment** components. The 
 - **Rate limits per client** (D71), checked behind the Space proxy with a laptop and a phone (2026-12-23).
 - **Lexique400 downloaded automatically in Docker** (D73).
 - **Hosting** (D75): one-container Hugging Face Space with the models baked into the image. Public since 2026-12-24.
+- **Model files pinned** to a Hugging Face commit (D79); the Space was rebuilt with them on 2026-12-25.

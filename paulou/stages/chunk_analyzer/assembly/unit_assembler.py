@@ -37,6 +37,26 @@ from core.models import LiaisonDecision, PronunciationUnit
 from stages.chunk_analyzer.elision.elision import detect_elision
 
 
+# Final consonants that change in a liaison instead of gaining a second one.
+_VOICED_IN_LIAISON = {("s", "z"), ("f", "v")}  # "six ans" /sizɑ̃/, "neuf ans" /nœvɑ̃/
+
+
+def _join_with_liaison(first: list[str], consonant: str, second: list[str]) -> list[str]:
+    """Phonemes of two words linked by a liaison (D78).
+
+    The consonant is usually silent in the first word alone, so it is added:
+    "les amis" /le/ + /z/ + /ami/. When the word already ends in it, it is not
+    said twice ("sept ans" /sɛtɑ̃/, "cet ami", "leur ami"); when the word ends in
+    its voiceless form, it replaces it ("six ans").
+    """
+    last = first[-1] if first else None
+    if last == consonant:
+        return [*first, *second]
+    if (last, consonant) in _VOICED_IN_LIAISON:
+        return [*first[:-1], consonant, *second]
+    return [*first, consonant, *second]
+
+
 def assemble_units(
     words_with_phonemes: list[tuple[str, list[str]]],
     liaison_decisions: list[LiaisonDecision],
@@ -101,7 +121,7 @@ def assemble_units(
         if decision is not None and decision.applies:
             word1, phonemes1 = words_with_phonemes[i]
             word2, phonemes2 = words_with_phonemes[i + 1]
-            unit_phonemes = list(phonemes1) + [decision.consonant] + list(phonemes2)
+            unit_phonemes = _join_with_liaison(phonemes1, decision.consonant, phonemes2)
             units.append(
                 PronunciationUnit(
                     id=f"unit_{unit_index}",

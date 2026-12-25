@@ -124,9 +124,11 @@ class Wav2Vec2CTCPhoneRecognizerBase:
     Conventions), not here.
     """
 
-    def __init__(self, model_name: str):
-        self._processor = AutoProcessor.from_pretrained(model_name)
-        self._model = AutoModelForCTC.from_pretrained(model_name)
+    def __init__(self, model_name: str, revision: str):
+        """`revision` is a Hugging Face commit: a rebuild must not pick up a
+        changed model by itself (D79)."""
+        self._processor = AutoProcessor.from_pretrained(model_name, revision=revision)
+        self._model = AutoModelForCTC.from_pretrained(model_name, revision=revision)
         self._model.eval()
 
         vocab = self._processor.tokenizer.get_vocab()

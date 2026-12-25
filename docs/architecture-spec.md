@@ -2,7 +2,7 @@
 
 Internal design reference: data models, stage interfaces, API and folder layout. The README is the public summary; the Decision Log ("D" numbers) explains why things are the way they are. When this note and the README disagree, this note is right. When this note and the code disagree, the code is right and this note needs an update.
 
-Last checked against the code: 2026-12-24.
+Last checked against the code: 2026-12-25.
 
 ---
 
@@ -141,7 +141,9 @@ Contract: the chunks, put back together, give the input, apart from whitespace.
 
 ### 2. Chunk analyzer
 
-`stages/chunk_analyzer/chunk_analyzer.py::analyze_chunk(chunk, g2p) -> list[PronunciationUnit]`. Works on one chunk at a time: tags it, drops punctuation, decides liaisons, gets the phonemes of each word, assembles the units.
+`stages/chunk_analyzer/chunk_analyzer.py::analyze_chunk(chunk, g2p) -> list[PronunciationUnit]`. Works on one chunk at a time: tags it, drops punctuation, puts hyphenated words back together, decides liaisons, gets the phonemes of each word, assembles the units.
+
+A hyphenated word is one word (`hyphenated_words.py::join_hyphenated_words`, pure, D77): spaCy splits *Excusez-moi* or *a-t-il* into pieces that have no usable pronunciation alone. Lexique400 or eSpeak NG then reads the whole word, with the sounds that appear inside it (*sont-ils* → /sɔ̃til/).
 
 **2a. Phonemes (G2P) — swappable**
 
@@ -160,7 +162,7 @@ Lexique400 first, eSpeak NG for words it does not have (D30). The lexicon is pas
 2. **Obligatoire:** determiner + noun or adjective, pronoun + verb, adjective + noun, one-syllable preposition (*dans, en, sans, chez, sous, dès*) + word, number + noun, *très/trop* + adjective.
 3. **Facultative:** everything else where a liaison is possible.
 
-Consonants: s, x, z → /z/; t, d → /t/; n → /n/; and rarely r → /ʁ/, p → /p/, f → /v/.
+Consonants: s, x, z → /z/; t, d → /t/; n → /n/; and rarely r → /ʁ/, p → /p/. A final f becomes /v/ only in *neuf* before *ans, heures, hommes, autres* (D78).
 
 > **Gap between intent and code.** Optional liaisons were meant to be accepted with or without the consonant. That is not implemented: a facultative pair stays two separate units without the consonant, so a learner who makes the liaison is shown an extra sound. This matters most where the rules say "optional" but speech does not: *aux enfants* (*aux* is tagged as a preposition), *vingt et un*. See the Roadmap.
 
@@ -168,7 +170,7 @@ Consonants: s, x, z → /z/; t, d → /t/; n → /n/; and rarely r → /ʁ/, p �
 
 **2d. Elision** — `elision/elision.py::detect_elision(word)`, pure (D28). A closed list: l', d', j', m', t', s', n', qu', c'. No consonant is added, so it never competes with liaison. *Enchaînement* (see Glossary) is not modelled.
 
-**2e. Unit assembly** — `assembly/unit_assembler.py::assemble_units`, pure (D23). From left to right: an elided word joins the next one (`elision_group`); a pair whose liaison applies becomes a `liaison_group`, with the consonant inserted between the two words' phonemes; any other word is a `single`.
+**2e. Unit assembly** — `assembly/unit_assembler.py::assemble_units`, pure (D23). From left to right: an elided word joins the next one (`elision_group`); a pair whose liaison applies becomes a `liaison_group`, with the consonant between the two words' phonemes; any other word is a `single`. A consonant the first word already ends in is not doubled (*sept heures*, *cet ami*), and a voiceless one becomes voiced (*six heures* → /sizœʁ/, D78).
 
 A unit holds at most two words. In a chain such as *les anciens amis*, both liaisons are obligatory but only the first is kept: the units are *les‿anciens* and *amis*, and the /z/ before *amis* is not expected.
 

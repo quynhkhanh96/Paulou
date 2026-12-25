@@ -42,6 +42,10 @@ MONOSYLLABIC_PREPOSITIONS: frozenset[str] = frozenset(
 
 TRES_TROP_WORDS: frozenset[str] = frozenset({"très", "trop"})
 
+# A final f becomes /v/ only in "neuf" before these words ("neuf ans" /nœvɑ̃/,
+# but "neuf amis" /nœfami/) (D78).
+NEUF_WITH_V_WORDS: frozenset[str] = frozenset({"ans", "heures", "hommes", "autres"})
+
 _VOWEL_LETTERS = "aeiouyàâäéèêëîïôöùûü"
 
 
@@ -146,6 +150,10 @@ def apply_liaison_rules(
 
     for (word1, pos1), (word2, pos2) in zip(words_with_pos, words_with_pos[1:]):
         consonant = get_liaison_consonant(word1)
+        if consonant == "v" and not (
+            word1.lower() == "neuf" and word2.lower() in NEUF_WITH_V_WORDS
+        ):
+            consonant = None
         next_allows_liaison = _liaison_allowed_before(word2)
 
         if consonant is None or not next_allows_liaison:

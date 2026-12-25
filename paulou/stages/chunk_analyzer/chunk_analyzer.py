@@ -9,16 +9,15 @@ built yet).
 Flow (see the flow diagram discussed when this was designed):
     chunk text
       -> POS tagging (tag_sentence, full chunk for accuracy)
-      -> filter out PUNCT tokens
+      -> drop punctuation, put hyphenated words back together (D77)
       -> liaison rules (apply_liaison_rules), on the FILTERED word list
       -> G2P each word individually (injected G2PProvider)
       -> assemble_units (checks elision first internally, then liaison)
       -> list[PronunciationUnit]
 
 Known assumptions / flagged gaps, not fully resolved:
-- PUNCT tokens, and any token with no letter or digit (a lone "-" that
-  spaCy split out of a hyphenated word and tagged as a word), are silently
-  dropped, not represented in the output at all.
+- PUNCT tokens, and any token with no letter or digit, are silently dropped,
+  not represented in the output at all (`join_hyphenated_words`).
   If a chunk carries meaningful punctuation (e.g. from how the sentence
   parser draws chunk boundaries), it's lost here with no trace.
 - G2P is called for every word, including recognized elided clitics whose
@@ -38,6 +37,7 @@ Known assumptions / flagged gaps, not fully resolved:
 from core.interfaces import G2PProvider
 from core.models import PronunciationUnit
 from stages.chunk_analyzer.assembly.unit_assembler import assemble_units
+from stages.chunk_analyzer.hyphenated_words import join_hyphenated_words
 from stages.chunk_analyzer.liaison.rule_engine import apply_liaison_rules
 from stages.chunk_analyzer.pos.spacy_tagger import tag_sentence
 
@@ -54,15 +54,7 @@ def analyze_chunk(chunk: str, g2p: G2PProvider) -> list[PronunciationUnit]:
     instantiated here — matches the swappable-stage philosophy even though
     this orchestrator itself isn't a registered stage).
     """
-    tagged = tag_sentence(chunk)
-    # A token with no letter or digit is dropped like PUNCT: spaCy splits some
-    # hyphenated words ("quarante-cinq" -> "quarante", "-", "cinq") and may
-    # tag the lone "-" as NOUN/NUM, which would reach G2P as a word.
-    words_with_pos = [
-        (word, pos)
-        for word, pos in tagged
-        if pos != "PUNCT" and any(ch.isalnum() for ch in word)
-    ]
+    words_with_pos = join_hyphenated_words(chunk, tag_sentence(chunk))
 
     if not words_with_pos:
         return []

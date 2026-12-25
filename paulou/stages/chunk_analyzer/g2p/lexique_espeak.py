@@ -51,6 +51,7 @@ level). This parsing should be re-verified if the espeak-ng version changes.
 """
 
 import csv
+import re
 import subprocess
 import unicodedata
 from pathlib import Path
@@ -131,6 +132,10 @@ def _parse_espeak_ipa(raw_output: str) -> list[str]:
         token = token.strip("-")
         token = token.lstrip("ˈˌ")
         if token:
+            # eSpeak writes "puis" as /pyi/; Lexique and the recognizer use
+            # the glide, /pɥi/ (D77).
+            if token == "i" and phonemes and phonemes[-1] == "y":
+                phonemes[-1] = "ɥ"
             phonemes.append(token)
     return phonemes
 
@@ -170,6 +175,14 @@ class LexiqueEspeakG2P:
 
     @staticmethod
     def _phonemize_with_espeak(word: str) -> list[str]:
+        # The word is a command-line argument typed by the user: with a hyphen
+        # in front, espeak-ng would read it as an option (D77).
+        word = word.lstrip("-")
+        if not word:
+            return []
+        # "allez-y": espeak-ng reads a final "-y" as the letter's name
+        # ("i grec"); "-i" gives the right sounds, liaison included.
+        word = re.sub(r"-y$", "-i", word, flags=re.IGNORECASE)
         try:
             result = subprocess.run(
                 ["espeak-ng", "-v", "fr", "--ipa=1", "-q", word],

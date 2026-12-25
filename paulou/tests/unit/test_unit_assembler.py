@@ -194,3 +194,25 @@ def test_elision_as_last_word_raises():
 
     with pytest.raises(ValueError):
         assemble_units(words, decisions)
+
+
+@pytest.mark.parametrize(
+    "first, second, consonant, expected",
+    [
+        # silent in the first word: added
+        (("les", ["l", "e"]), ("amis", ["a", "m", "i"]), "z", "lezami"),
+        (("vingt", ["v", "ɛ̃"]), ("ans", ["ɑ̃"]), "t", "vɛ̃tɑ̃"),
+        # already pronounced: not said twice (D78)
+        (("sept", ["s", "ɛ", "t"]), ("heures", ["œ", "ʁ"]), "t", "sɛtœʁ"),
+        (("cet", ["s", "ɛ", "t"]), ("ami", ["a", "m", "i"]), "t", "sɛtami"),
+        (("leur", ["l", "œ", "ʁ"]), ("ami", ["a", "m", "i"]), "ʁ", "lœʁami"),
+        # pronounced voiceless: becomes voiced
+        (("six", ["s", "i", "s"]), ("heures", ["œ", "ʁ"]), "z", "sizœʁ"),
+        (("neuf", ["n", "œ", "f"]), ("ans", ["ɑ̃"]), "v", "nœvɑ̃"),
+    ],
+)
+def test_liaison_consonant_is_never_doubled(first, second, consonant, expected):
+    decision = LiaisonDecision((first[0], second[0]), True, consonant, "obligatoire")
+    (unit,) = assemble_units([first, second], [decision])
+    assert unit.type == "liaison_group"
+    assert unit.ipa == expected == "".join(unit.phonemes)

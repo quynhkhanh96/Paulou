@@ -35,8 +35,12 @@ from stages.speech_assessment.free_decode._wav2vec2_ctc_common import (
 
 @register("free_decoder", "wav2vec2_cnam")
 class Wav2Vec2CnamPhoneRecognizer(Wav2Vec2CTCPhoneRecognizerBase):
-    def __init__(self, model_name: str = "Cnam-LMSSC/wav2vec2-french-phonemizer"):
-        super().__init__(model_name)
+    def __init__(
+        self,
+        model_name: str = "Cnam-LMSSC/wav2vec2-french-phonemizer",
+        revision: str = "12cd9dbad43d19ccebfe89041a7aad2df7133230",  # D79
+    ):
+        super().__init__(model_name, revision)
 
 
 if __name__ == "__main__":

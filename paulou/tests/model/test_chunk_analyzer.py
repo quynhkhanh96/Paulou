@@ -101,3 +101,18 @@ def test_lone_hyphen_token_is_not_a_word(g2p):
     # not reach G2P or become a unit.
     units = analyze_chunk("à sept heures quarante-cinq", g2p)
     assert all(any(ch.isalnum() for ch in w) for u in units for w in u.words)
+
+
+@pytest.mark.parametrize(
+    "chunk, expected",
+    [
+        ("Excusez-moi,", [["Excusez-moi"]]),
+        ("où puis-je trouver", [["où"], ["puis-je"], ["trouver"]]),
+        ("Y a-t-il un bus ?", [["Y"], ["a-t-il"], ["un"], ["bus"]]),
+        ("Allez-y !", [["Allez-y"]]),
+        ("Qu'est-ce que", [["Qu'", "est-ce"], ["que"]]),
+        ("dans quarante-cinq minutes", [["dans"], ["quarante-cinq"], ["minutes"]]),
+    ],
+)
+def test_hyphenated_words_are_one_word(g2p, chunk, expected):
+    assert [u.words for u in analyze_chunk(chunk, g2p)] == expected

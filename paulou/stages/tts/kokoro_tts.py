@@ -54,6 +54,9 @@ from stages.tts.kokoro_timing import word_timings_from_durations
 
 SAMPLE_RATE = 24_000
 REPO_ID = "hexgrad/Kokoro-82M"
+# Hugging Face commit: a rebuild must not pick up a changed model by itself (D79).
+REVISION = "f3ff3571791e39611d31c381e3a41a3af07b4987"
+WEIGHTS_FILE = "kokoro-v1_0.pth"
 
 
 def _to_mp3(samples: np.ndarray) -> bytes:
@@ -68,13 +71,12 @@ def _to_mp3(samples: np.ndarray) -> bytes:
 class KokoroTTSProvider:
     """TTSProvider implementation running Kokoro-82M locally."""
 
-    def __init__(self, voice: str = "ff_siwis", timing_offset_ms: int = 0, repo_id: str = REPO_ID):
+    def __init__(self, voice: str = "ff_siwis", timing_offset_ms: int = 0):
         """`timing_offset_ms` shifts every word window later (negative =
         earlier), like EdgeTTSProvider's knob. 0 until the local check says
         otherwise."""
         self.voice = voice
         self.timing_offset_ms = timing_offset_ms
-        self.repo_id = repo_id
         self._lock = threading.Lock()
         self._model = None
         self._g2p = None
@@ -85,11 +87,21 @@ class KokoroTTSProvider:
             return
         # Imported here so that registering this provider (pipeline.py's
         # lazy import) does not need torch or kokoro installed.
+        from huggingface_hub import hf_hub_download
         from kokoro import KModel, KPipeline
 
-        model = KModel(repo_id=self.repo_id).to("cpu").eval()
-        pipeline = KPipeline(lang_code="f", repo_id=self.repo_id, model=model, device="cpu")
-        self._pack = pipeline.load_voice(self.voice)
+        # kokoro has no `revision` argument: fetch the three files here and
+        # pass their paths, which it accepts in place of its own downloads.
+        def fetch(filename: str) -> str:
+            return hf_hub_download(repo_id=REPO_ID, filename=filename, revision=REVISION)
+
+        model = (
+            KModel(repo_id=REPO_ID, config=fetch("config.json"), model=fetch(WEIGHTS_FILE))
+            .to("cpu")
+            .eval()
+        )
+        pipeline = KPipeline(lang_code="f", repo_id=REPO_ID, model=model, device="cpu")
+        self._pack = pipeline.load_voice(fetch(f"voices/{self.voice}.pt"))
         self._g2p = pipeline.g2p
         self._model = model
 

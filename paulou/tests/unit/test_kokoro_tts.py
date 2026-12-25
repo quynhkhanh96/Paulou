@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from pydub import AudioSegment
 
-from stages.tts.kokoro_tts import SAMPLE_RATE, KokoroTTSProvider
+from stages.tts.kokoro_tts import REVISION, SAMPLE_RATE, KokoroTTSProvider
 
 PS = "lez ɑ̃fˈɑ̃z"
 TEXT = "les enfants"
@@ -38,8 +38,9 @@ class FakeModel:
     vocab = {ch: i for i, ch in enumerate(sorted(set(PS)))}
     calls: list = []
 
-    def __init__(self, repo_id=None):
+    def __init__(self, repo_id=None, config=None, model=None):
         self.repo_id = repo_id
+        assert (config, model) == ("/hub/config.json", "/hub/kokoro-v1_0.pth")
 
     def to(self, device):
         return self
@@ -73,6 +74,7 @@ class FakePipeline:
         return PS, None
 
     def load_voice(self, voice):
+        assert voice == "/hub/voices/ff_siwis.pt"
         return [f"ref{i}" for i in range(510)]
 
 
@@ -82,6 +84,14 @@ def fake_kokoro(monkeypatch):
     module.KModel = FakeModel
     module.KPipeline = FakePipeline
     monkeypatch.setitem(sys.modules, "kokoro", module)
+
+    def fake_download(repo_id, filename, revision):
+        assert (repo_id, revision) == ("hexgrad/Kokoro-82M", REVISION)
+        return f"/hub/{filename}"
+
+    hub = types.ModuleType("huggingface_hub")
+    hub.hf_hub_download = fake_download
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
     FakeModel.calls = []
     FakePipeline.loads = 0
     return module

@@ -58,7 +58,7 @@ _STAGE_MODULES: dict[tuple[str, str], str] = {
     ("g2p", "lexique_espeak"): "stages.chunk_analyzer.g2p.lexique_espeak",
     ("tts", "edge_tts"): "stages.tts.edge_tts_provider",
     ("tts", "azure_neural"): "stages.tts.azure_tts",
-    ("tts", "kokoro"): "stages.tts.kokoro_tts",  # D69, tentative
+    ("tts", "kokoro"): "stages.tts.kokoro_tts",  # D69, the default
     ("free_decoder", "wav2vec2_cnam"): "stages.speech_assessment.free_decode.wav2vec2_cnam",
     (
         "free_decoder",

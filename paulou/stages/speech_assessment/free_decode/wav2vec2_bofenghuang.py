@@ -27,5 +27,9 @@ from stages.speech_assessment.free_decode._wav2vec2_ctc_common import (
 
 @register("free_decoder", "wav2vec2_bofenghuang")
 class Wav2Vec2BofenghuangPhoneRecognizer(Wav2Vec2CTCPhoneRecognizerBase):
-    def __init__(self, model_name: str = "bofenghuang/phonemizer-wav2vec2-ctc-french"):
-        super().__init__(model_name)
+    def __init__(
+        self,
+        model_name: str = "bofenghuang/phonemizer-wav2vec2-ctc-french",
+        revision: str = "1cdb121ffadbde5533b51189fee8863c0f28b69d",  # D79
+    ):
+        super().__init__(model_name, revision)

@@ -6,39 +6,59 @@ testing philosophy.
 
 ## How to run
 
+Run from the package directory (`paulou/`), with the environment of
+`SETUP.md` active.
+
 ```bash
-cd paulou
-pytest tests/unit -v                  # fast suite — pure functions + G2P dict lookup
-pytest tests/model -v -m model        # slow suite — loads the real spaCy model (~seconds)
-pytest tests/contract -v --ignore=tests/contract/test_edge_tts_provider_contract.py
-pytest tests/ -v --ignore=tests/contract/test_edge_tts_provider_contract.py  # everything else
+pytest tests/unit tests/api        # fast suite, before every commit
+pytest tests/model                 # loads the real spaCy model
+pytest tests/contract --ignore=tests/contract/test_edge_tts_provider_contract.py
+pytest tests/contract/test_edge_tts_provider_contract.py
+cd frontend && npm test            # frontend (Vitest)
 ```
-`tests/unit/` holds Category 1 (pure functions, ordinary `pytest`
-assertions) per the Testing Conventions note, plus `test_g2p.py`'s
-dictionary-lookup tests, `test_tts_caching.py` (fully deterministic, no
-real network), and `test_audio_slicing.py`. A few tests call real system
-binaries — `espeak-ng` (`test_g2p.py`) and `ffmpeg`/`avconv`
-(`test_audio_slicing.py`) — neither a pip package, and are skipped
-automatically if missing.
 
-`tests/model/` holds Category 3 (requires loading a real trained model —
-here, spaCy's `fr_core_news_sm`) per the Testing Conventions note. Marked
-with `pytest.mark.model` (registered in `pytest.ini`) so it can be excluded
-from the fast suite (`pytest tests/unit -m "not model"` or simply running
-`tests/unit` alone, as above). Skipped automatically if spaCy or the model
-isn't installed.
+- **`tests/unit/`**: pure functions, plus code whose model or network is
+  replaced by a fake. A few tests call `espeak-ng` (`test_g2p.py`) or `ffmpeg`
+  (`test_audio_slicing.py`), or read the real Lexique400 file; they are skipped
+  when it is missing.
+- **`tests/api/`**: the FastAPI backend with a stub pipeline (`conftest.py`), so
+  no model is loaded. The audio is real, so ffmpeg is needed. `e2e_app.py` is
+  not a test: it is the stub app for the browser smoke test.
+- **`tests/model/`**: needs spaCy's `fr_core_news_sm`, and is skipped without
+  it. Marked `pytest.mark.model`. The recognizers and Kokoro have no test here.
+- **`tests/contract/`**: calls the real Gemini, Azure and edge-tts services,
+  which the default setup does not use. Gemini and Azure need keys in `.env`
+  and cost quota; they are skipped without keys. The edge-tts test needs no
+  key, but can hang on a restricted network, so run it on its own.
+- **Browser smoke test**: `frontend/e2e/smoke.mjs`, run by hand; the commands
+  are at the top of that file and of `tests/api/e2e_app.py`.
 
-`tests/contract/` holds Category 2 (stochastic modules, checked via
-invariants, not exact output) per the Testing Conventions note. Calls the
-real Gemini and Azure APIs — needs `GEMINI_API_KEY` and/or
-`AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION` set (repo-root `.env`, see
-`.env.example`) and costs quota; skipped automatically if the relevant
-credential isn't set. `test_edge_tts_provider_contract.py` is the
-exception — no credential needed, so run it separately (see its own
-section below for why it isn't included in the routine commands above).
+There is no `tests/db`: the backend has no database (D53).
 
-No `tests/api` or `tests/db` directories exist yet — no backend has been
-built (build order step 3+ still in progress).
+---
+
+## Files without a section of their own
+
+The test names in these files say what is checked.
+
+| File | Covers |
+|---|---|
+| `unit/test_benchmark_latency.py` | Statistics and report of `benchmark_latency.py`, with a stub pipeline. |
+| `unit/test_edge_tts_provider.py` | `EdgeTTSProvider` with a fake stream: errors surface instead of hanging, rate, timing offset (D49). |
+| `unit/test_parser_caching.py` | Parse cache used by the Gemini parser (D55). |
+| `unit/test_phone_similarity.py` | Table of close confusions and its reason codes (D64). |
+| `unit/test_pipeline.py` | `PaulouPipeline` with stub stages: lazy loading, normalization, unit ids, caches, warm-up (D48). |
+| `unit/test_pipeline_cli.py` | `pipeline_cli.py` with a stub pipeline: arguments and output files (D50). |
+| `unit/test_registry.py` | `register`, `build`, `is_registered`. |
+| `unit/test_timing_alignment.py` | `locate_spans`: finds units in the audio, raises when the texts differ (D48). |
+| `api/test_attempts.py` | `POST /attempts`: targets, bad recordings, hidden scores, one decode at a time. |
+| `api/test_audio_convert.py` | A real browser recording converted to WAV (D56). |
+| `api/test_guide.py` | `GET /guide/audio`: accepted texts, speeds, errors (D62). |
+| `api/test_health.py` | `GET /health` while loading, ready or failed. |
+| `api/test_mappers.py` | Core models to API responses: five op kinds, no confidence, scores hidden (D57, D64). |
+| `api/test_sentences.py` | `POST /sentences` and its audio clips (background pass: see D72 below). |
+| `api/test_settings_and_stats.py` | Settings, placeholder statistics, startup warm-up. |
+| `api/test_store.py` | Store of prepared sentences: eviction, retry, locks. |
 
 ---
 
@@ -87,6 +107,10 @@ tested without needing the real rule engine).
 
 ---
 
+A liaison consonant that the first word already pronounces is not doubled
+("sept heures", "cet ami", "leur ami"), and a voiceless one becomes voiced
+("six heures", "neuf ans") (D78).
+
 ## `test_elision.py`
 
 Tests `detect_elision` in `stages/chunk_analyzer/elision/elision.py` — a small closed-list
@@ -105,9 +129,8 @@ docstring and the Glossary's "Elision" entry).
 
 ## `test_alignment.py`
 
-Tests `align_phonemes` in the new `stages/speech_assessment/align.py`
-(Decision Log D36's 3-way Levenshtein alignment, design not yet written
-up in the Decision Log). Runs the algorithm on directly-constructed
+Tests `align_phonemes` in `stages/speech_assessment/align.py`
+(3-way Levenshtein alignment, Decision Log D36, D38). Runs the algorithm on directly-constructed
 canonical/decoded phoneme sequences — no real audio, `FreePhoneRecognizer`,
 or `PronunciationUnit`s involved; `unit_ids` is passed as a plain parallel
 array, exactly like a caller who's already flattened a chunk's units would.
@@ -201,9 +224,8 @@ Decision Log D33), keeping D33's MEAN-not-MIN choice but aggregating
 
 ## `test_feedback_templates.py`
 
-Tests `generate_feedback` in the new `stages/speech_assessment/
-feedback.py` (Decision Log D36's replacement feedback design, not yet
-written up in the Decision Log). `match` ops keep the pre-D36 bracket
+Tests `generate_feedback` in `stages/speech_assessment/feedback.py`
+(Decision Log D41). `match` ops keep the pre-D36 bracket
 grouping (Decision Log D32's idea); `substitution`/`insertion`/`deletion`
 each always get their own explicit sentence instead of being bucketed by
 score, since alignment already says exactly what happened.
@@ -341,6 +363,14 @@ model).
 | `test_known_limitation_content_mistagged_as_adverb` | Regression-locking test for a known model limitation: "content" (adjective) is reproducibly mistagged as `ADV` even in a full, correct sentence, which would cause the rule engine's "très/trop + ADJ" obligatoire pattern to miss real liaison on this word. If this test ever fails, that means the model improved — update the docstring/decision log note when it does. | `"Il est trop content de venir."` tags "content" as `ADV`. |
 
 ---
+
+## `test_hyphenated_words.py`
+
+Hyphenated words put back together after spaCy has split them (D77), on token
+lists copied from spaCy's real output: "Excusez-moi", "a-t-il", "Allez-y",
+"Va-t'en", a hyphen tagged as a word or as punctuation, a spaced dash that joins
+nothing. `test_g2p.py` checks how eSpeak NG reads these words, and that a word
+starting with a hyphen is not taken for a command-line option.
 
 ## `test_chunk_analyzer.py` (`tests/model/`)
 
