@@ -4,6 +4,7 @@ import { ApiError, audioUrl, createAttempt } from "./api";
 import { PlayButton } from "./PlayButton";
 import { RecordButton } from "./Recorder";
 import { LearnerResults } from "./LearnerResults";
+import { ReportLesson } from "./Report";
 import { panelId, tabId, Tabs } from "./Tabs";
 import type { Attempt, Health, Sentence, Target } from "./types";
 import { useRecorder } from "./useRecorder";
@@ -11,6 +12,7 @@ import { Words } from "./Words";
 
 interface Props {
   sentence: Sentence;
+  typedText: string;
   health: Health | null;
   onExpired: () => void;
 }
@@ -20,7 +22,7 @@ const UNIT_KIND: Record<string, string> = {
   elision_group: "elision",
 };
 
-export function Practice({ sentence, health, onExpired }: Props) {
+export function Practice({ sentence, typedText, health, onExpired }: Props) {
   // "sentence" or a chunk index as a string. Chunks come first: the learner
   // drills the parts, then puts the whole sentence together (D59).
   const [tab, setTab] = useState<string>("0");
@@ -84,6 +86,7 @@ export function Practice({ sentence, health, onExpired }: Props) {
     }
   };
 
+  const reports = health?.reports_enabled ?? false;
   const modelReady = health?.status === "ready";
   const unit = !wholeSentence && unitId ? chunk.units.find((u) => u.id === unitId) : null;
   const clipTarget = wholeSentence ? undefined : target;
@@ -94,6 +97,7 @@ export function Practice({ sentence, health, onExpired }: Props) {
         <p className="sentence-text" lang="fr">
           {sentence.text}
         </p>
+        {reports && <ReportLesson context={{ typed_text: typedText, sentence, tab, unit_id: unitId }} />}
       </section>
 
       <div className="tabbed">
@@ -195,7 +199,18 @@ export function Practice({ sentence, health, onExpired }: Props) {
       </section>
       </div>
 
-      {attempt && <LearnerResults key={attemptNo} attempt={attempt} sentence={sentence} recording={recording} recordingUrl={recordingUrl} />}
+      {attempt && (
+        <LearnerResults
+          key={attemptNo}
+          attempt={attempt}
+          sentence={sentence}
+          recording={recording}
+          recordingUrl={recordingUrl}
+          // Not while a new recording is being scored: `recording` is then
+          // already the new one and `attempt` still the old one.
+          reporting={reports && !busy ? { typedText, tab } : null}
+        />
+      )}
     </div>
   );
 }

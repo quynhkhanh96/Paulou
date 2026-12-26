@@ -21,6 +21,10 @@ Environment variables (all optional):
                           audio (default 20 / 200; 0 = off) (D71)
 - PAULOU_ATTEMPT_LIMIT_PER_MINUTE / PAULOU_ATTEMPT_LIMIT_PER_HOUR
                           per-client limits on scoring (default 30 / 300; 0 = off) (D71)
+- PAULOU_REPORTS_DIR      folder that stores learners' reports, recordings
+                          included; unset = no report buttons (D80)
+- PAULOU_REPORT_LIMIT_PER_MINUTE / PAULOU_REPORT_LIMIT_PER_HOUR
+                          per-client limits on reports (default 5 / 30; 0 = off) (D80)
 - PAULOU_PRECOMPUTE_SLOW  "0" to make the slow reference pass only when it is
                           first requested, as before D72 (default: made in the
                           background right after a sentence is prepared)
@@ -61,6 +65,16 @@ class Settings:
     attempt_limit_per_hour: int = 300
     trust_forwarded_for: bool = False
     static_dir: Path | None = None  # D75: single-container deployment
+    # D80: learner reports, off unless the folder is set.
+    reports_dir: Path | None = None
+    max_report_bytes: int = 200_000
+    max_report_audio_bytes: int = 3 * 1024 * 1024  # 45 s of browser audio is well under 1 MB
+    report_limit_per_minute: int = 5
+    report_limit_per_hour: int = 30
+
+    @property
+    def reports_enabled(self) -> bool:
+        return self.reports_dir is not None
 
     @property
     def tts_cache_dir(self) -> Path:
@@ -104,4 +118,11 @@ class Settings:
             precompute_slow=env.get("PAULOU_PRECOMPUTE_SLOW", "1").strip().lower()
             not in ("0", "false", "no"),
             static_dir=Path(env["PAULOU_STATIC_DIR"]) if env.get("PAULOU_STATIC_DIR") else None,
+            reports_dir=Path(env["PAULOU_REPORTS_DIR"]) if env.get("PAULOU_REPORTS_DIR") else None,
+            report_limit_per_minute=int(
+                env.get("PAULOU_REPORT_LIMIT_PER_MINUTE", defaults.report_limit_per_minute)
+            ),
+            report_limit_per_hour=int(
+                env.get("PAULOU_REPORT_LIMIT_PER_HOUR", defaults.report_limit_per_hour)
+            ),
         )

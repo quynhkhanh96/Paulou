@@ -1,4 +1,4 @@
-import type { Attempt, Health, Sentence, Speed, Target } from "./types";
+import type { Attempt, Health, Report, Sentence, Speed, Target } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -82,4 +82,12 @@ export async function createAttempt(
   else form.set("whole_sentence", "true");
   form.set("audio", recording, "attempt");
   return parse<Attempt>(await send("/api/attempts", { method: "POST", body: form }));
+}
+
+/** Sends a report (D80). */
+export async function sendReport(report: Report, recording?: Blob): Promise<void> {
+  const form = new FormData();
+  form.set("report", JSON.stringify(report));
+  if (recording) form.set("audio", recording, "recording");
+  await parse<{ report_id: string }>(await send("/api/reports", { method: "POST", body: form }));
 }

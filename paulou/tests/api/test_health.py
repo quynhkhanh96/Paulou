@@ -8,7 +8,7 @@ def test_health_reports_warming_up_until_the_decoder_is_loaded():
     with client:
         assert pipeline.free_decoder.warm_up_started.wait(timeout=5)
         assert client.get("/api/health").json() == {
-            "status": "warming_up", "calibrated": False, "detail": None,
+            "status": "warming_up", "calibrated": False, "detail": None, "reports_enabled": False,
         }
 
         pipeline.free_decoder.block_warm_up.set()

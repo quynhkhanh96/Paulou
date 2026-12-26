@@ -26,7 +26,7 @@ It also takes **liaison** seriously. In *les enfants*, the silent *s* comes back
 
 A pronunciation guide covers each French sound, with examples to listen to.
 
-Recordings are scored on the server and not stored.
+Recordings are scored on the server and not stored. The exception is one you choose to send: next to a result you disagree with, a button sends that recording to the maker of Paulou, to find the mistake.
 
 <!-- Demo video goes here:
 ## Demo
@@ -92,7 +92,7 @@ What comes next is in the [roadmap](docs/roadmap.md).
 
 ## Contributing
 
-Paulou is a personal project built alongside a PhD, so replies may be slow, but issues and pull requests are welcome. Reporting a sentence Paulou gets wrong already helps a lot. For code, help is most useful on the **reference voice** and the **speech assessment**. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Paulou is a personal project built alongside a PhD, so replies may be slow, but issues and pull requests are welcome. Reporting a sentence Paulou gets wrong already helps a lot, with the button in the app or in an issue. For code, help is most useful on the **reference voice** and the **speech assessment**. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

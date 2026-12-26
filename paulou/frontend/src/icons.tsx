@@ -27,3 +27,8 @@ export const MicIcon = () => (
     <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
   </svg>
 );
+export const FlagIcon = () => (
+  <svg {...base}>
+    <path d="M6 21V4M6 4.5h11.5l-2.5 4 2.5 4H6" />
+  </svg>
+);

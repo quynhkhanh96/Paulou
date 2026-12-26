@@ -91,3 +91,7 @@ Thumbs.db
 
 # --- Data dependencies ---
 paulou/data/*.tsv
+# --- Learners' reports (D80) ---
+# People's voices, downloaded for review: never commit them.
+paulou/data/reports/
+paulou/data/reports.html

@@ -15,7 +15,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.api.dependencies import AppState, build_rate_limiters
-from backend.api.routers import attempts, guide, health, sentences
+from backend.api.reports import delete_expired
+from backend.api.routers import attempts, guide, health, reports, sentences
 from backend.api.settings import Settings
 from backend.api.store import SentenceStore
 
@@ -23,6 +24,23 @@ if TYPE_CHECKING:
     from pipeline import PaulouPipeline
 
 logger = logging.getLogger("paulou.api")
+
+
+def _frontend_files():
+    """StaticFiles that makes browsers check index.html on every visit (D82).
+    Without a Cache-Control header they may keep showing the old app after a
+    deployment. The files under assets/ have a hash in their name, so an old
+    copy of them is never wrong. Imported here: only the Space needs it."""
+    from fastapi.staticfiles import StaticFiles
+
+    class FrontendFiles(StaticFiles):
+        def file_response(self, full_path, *args, **kwargs):
+            response = super().file_response(full_path, *args, **kwargs)
+            if str(full_path).endswith(".html"):
+                response.headers["Cache-Control"] = "no-cache"
+            return response
+
+    return FrontendFiles
 
 
 def create_app(
@@ -48,6 +66,8 @@ def create_app(
             threading.Thread(target=state.warm_up, name="warm-up", daemon=True).start()
         else:
             state.ready.set()
+        if settings.reports_enabled:  # D80: nothing is kept longer than promised
+            state.background.submit(delete_expired, settings.reports_dir)
         yield
         state.background.shutdown(wait=False, cancel_futures=True)
 
@@ -59,15 +79,13 @@ def create_app(
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
     )
-    for router in (health.router, sentences.router, attempts.router, guide.router):
+    for router in (health.router, sentences.router, attempts.router, guide.router, reports.router):
         app.include_router(router, prefix="/api")
     if settings.static_dir is not None:
         # D75: one container (Hugging Face Space) -- this app also serves the
         # built frontend. Mounted last, so /api/* always reaches the routers.
         # With docker compose, nginx serves the frontend and this stays unset.
-        from fastapi.staticfiles import StaticFiles
-
-        app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="frontend")
+        app.mount("/", _frontend_files()(directory=settings.static_dir, html=True), name="frontend")
     return app
 
 

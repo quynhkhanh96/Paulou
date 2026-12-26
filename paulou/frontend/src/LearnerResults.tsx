@@ -4,6 +4,7 @@ import { hintsFor } from "./hints";
 import { HearYourself } from "./HearYourself";
 import { buildUnitViews, firstToOpen, summarize, unitGood, type Finding, type UnitView } from "./learnerModel";
 import { FindingText, TEXT, UnitGoodText } from "./learnerText";
+import { ReportResult } from "./Report";
 import { PlayButton } from "./PlayButton";
 import { TrackChanges, TrackLegend } from "./TrackChanges";
 import type { Attempt, Sentence } from "./types";
@@ -18,9 +19,13 @@ interface Props {
   sentence: Sentence;
   recording: Blob | null;
   recordingUrl: string | null;
+  /** What a report needs besides the result (D80); null hides the button. */
+  reporting?: { typedText: string; tab: string } | null;
 }
 
-export function LearnerResults({ attempt, sentence, recording, recordingUrl }: Props) {
+export function LearnerResults({ attempt, sentence, recording, recordingUrl, reporting = null }: Props) {
+  // Kept here, not in the card, so that closing a card does not forget it.
+  const [reported, setReported] = useState<string[]>([]);
   const views = buildUnitViews(sentence, attempt.results);
   const summary = summarize(views);
   const [opened, setOpened] = useState<{ id: string | null } | null>(null);
@@ -53,6 +58,24 @@ export function LearnerResults({ attempt, sentence, recording, recordingUrl }: P
                   view={view}
                   sentenceId={sentence.sentence_id}
                   recording={recording}
+                  report={
+                    reporting &&
+                    recording && (
+                      <ReportResult
+                        report={{
+                          kind: "result",
+                          typed_text: reporting.typedText,
+                          sentence,
+                          tab: reporting.tab,
+                          unit_id: view.unit.id,
+                          attempt,
+                        }}
+                        recording={recording}
+                        sent={reported.includes(view.unit.id)}
+                        onSent={() => setReported((now) => [...now, view.unit.id])}
+                      />
+                    )
+                  }
                 />
               )
             }
@@ -195,11 +218,13 @@ function WordCard({
   view,
   sentenceId,
   recording,
+  report,
 }: {
   id: string;
   view: UnitView;
   sentenceId: string;
   recording: Blob | null;
+  report: React.ReactNode;
 }) {
   const good = unitGood(view);
   const hints = hintsFor(view.result);
@@ -246,6 +271,7 @@ function WordCard({
           {hint}
         </p>
       ))}
+      {report}
     </section>
   );
 }

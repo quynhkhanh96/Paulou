@@ -4,7 +4,7 @@ Forward-looking list of what's not done yet — deferred decisions, open design 
 
 ---
 
-## Where things stand (2026-12-25)
+## Where things stand (2026-12-26)
 
 **The MVP is public: <https://khanhdtq-paulou.hf.space/>** (Hugging Face Space, D75). Both release targets of D70 are met: (1) a public link that needs no install, and (2) `git clone` + `docker compose up` for collaborators, with no API key and nothing to download by hand.
 
@@ -16,12 +16,13 @@ What it is not yet: its answer quality (chunking, liaison, schwa, close/far soun
 
 ## Next — around the launch
 
-1. **Demo video**, added to the README after "How it works for a learner".
-2. **Remaining docs** (list under "Documentation" below). README, `LICENSE`, `CONTRIBUTING.md`, `SETUP.md`, `requirements-dev.txt`, `docs/web_app.md`, `docs/pipeline_cli.md`, the Codebase Conventions and the Architecture Spec are up to date (2026-12-25).
-3. **Browser check.** Chrome works on a laptop and a phone (2026-12-24). Safari and Firefox are still untested (D56); once they are, update the browser line in the README and in `space/README.md`.
-4. **"Hear yourself" timing by ear** with the real model: does the cut match the word (D65)? Same check for the reference clips of about 5 sentences (D69): `python -m experiments.runners.pipeline_cli reference "..." --out-dir out/ref`; if they are consistently early or late, try `--timing-offset-ms`.
-5. **Numbers from the live Space** (optional): peak memory while scoring, and one `benchmark_http.py` run. All latency figures so far come from a laptop pinned to 2 cores (D74). Steps in `space/DEPLOY.md`.
-6. **Watch the first real traffic**: are the rate limits (D71) too tight, and do scoring requests pile up (D74)? Both thresholds are guesses.
+1. **Report buttons** (D80, D81): live on the Space and checked by Khanh (2026-12-26). Still to do: read the reports with `review_reports` and the real models.
+2. **Demo video**, recorded after that so that it shows the current interface, and added to the README after "How it works for a learner".
+3. **Remaining docs** (list under "Documentation" below). README, `LICENSE`, `CONTRIBUTING.md`, `SETUP.md`, `requirements-dev.txt`, `docs/web_app.md`, `docs/pipeline_cli.md`, the Codebase Conventions and the Architecture Spec are up to date (2026-12-25).
+4. **Browser check.** Chrome works on a laptop and a phone (2026-12-24). Safari and Firefox are still untested (D56); once they are, update the browser line in the README and in `space/README.md`.
+5. **"Hear yourself" timing by ear** with the real model: does the cut match the word (D65)? Same check for the reference clips of about 5 sentences (D69): `python -m experiments.runners.pipeline_cli reference "..." --out-dir out/ref`; if they are consistently early or late, try `--timing-offset-ms`.
+6. **Numbers from the live Space** (optional): peak memory while scoring, and one `benchmark_http.py` run. All latency figures so far come from a laptop pinned to 2 cores (D74). Steps in `space/DEPLOY.md`.
+7. **Watch the first real traffic**: are the rate limits (D71) too tight, and do scoring requests pile up (D74)? Both thresholds are guesses.
 
 ---
 
@@ -35,6 +36,7 @@ To be decided once the launch is done; the order below is not a priority order.
    - "ont‿acheté" and "vingt‿et" (in "vingt et un") stay optional and are not merged; the second is always pronounced.
    - Optional liaisons in general: the design was to accept them with or without the consonant, but the code only expects the version without it, so making the liaison shows an extra sound.
    - Chains: in "les anciens amis" both liaisons are obligatory, but a unit holds two words, so only the first is kept (D23) and the /z/ before "amis" shows as an extra sound.
+- **The voice and the lesson disagree on some links.** Kokoro reads eSpeak's phonemes, not ours. On "les animaux" eSpeak asks for the /z/ but it is not heard (Khanh, 2026-12-26). On "arrivent à" and "voudrais un" eSpeak makes an optional liaison that the lesson does not expect, so copying the voice can show an extra sound. To look at: give Kokoro the lesson's own phonemes, and check whether the /z/ is lost in the synthesis or in the cut (D82).
 - **Optional schwa.** Lexique gives "acheté" as [aʃəte]; natural speech usually drops the schwa, which is shown as a missing `ə`. Needs a decision, e.g. treat schwa as an optional phoneme in `align_phonemes` (D38's equal-weight Levenshtein has no notion of optional phones).
 - **Chunking** (known weak cases in D67): split multiword prepositions ("rencontrés lors | de la mobilisation"), noun phrases cut after an adjective, one-word groups ("| associée |"), and cuts moved by spaCy mistags. Two directions:
    - use the dependency parse `fr_core_news_sm` already computes, and cut only between subtrees;
@@ -49,7 +51,7 @@ The interface already warns the learner about optional schwa, nasal vowels and s
 
 - **Speed of the TTS** (D69, D72). One synthesis at a time: "Listen slowly" right after preparation waits up to about 8 s on long sentences, and a sentence prepared during another one's slow pass takes about twice as long. Accepted for MVP, with a note in the interface (D76). An ONNX or quantized Kokoro would shorten every wait; its audio quality would need checking.
 - **Accuracy of the TTS word windows** (D69). Not established. Verify against a forced aligner (e.g. Montreal Forced Aligner) or hand-labelled boundaries.
-- **Accent, microphone or model?** An early self-recording scored `e -> ɛ` on "acheté" and a deleted `p` in "pommes", with no audio kept to tell which it was. Collect recordings with `score --record --save-recording` before drawing conclusions. The public app does not store recordings (D75).
+- **Accent, microphone or model?** An early self-recording scored `e -> ɛ` on "acheté" and a deleted `p` in "pommes", with no audio kept to tell which it was. Collect recordings with `score --record --save-recording` before drawing conclusions. The public app stores a recording only when the learner sends it in a report (D80); these are cases someone disagreed with, not a sample of all attempts.
 - **Audio-timeline view** (D37 view 2), using `start_ms`/`end_ms`. Not built; only the canonical view exists (D63).
 - **Browser recording to WAV: client-side vs server-side.** Converted on the server for now (`audio_convert.py`, D56).
 - **UX flow beyond the practice screens.** Onboarding and a post-practice review/summary are not designed.
@@ -69,6 +71,8 @@ The interface already warns the learner about optional schwa, nasal vowels and s
 - **Supervised calibration** (replacing the unsupervised percentile/z-score approach, D11) — until real usage justifies the cost of expert-labelled French pronunciation data.
 - **Alignment-free unified scoring (GOP-CTC-AF)** — future upgrade path (D9).
 
+- **Annotation screen for reports** (D80). Reports say that something is wrong, not which sound. A screen to label each sound (false rejection, false acceptance, wrong diagnosis; see the Glossary) would turn them into test data. Using recordings for anything else than finding mistakes, such as a published dataset, needs a separate consent.
+
 **Input and practice**
 - **Text normalization coverage** (D68): dates, currencies, units, Roman numerals, rare abbreviations, and "un/une" beyond the short noun list.
 - **Free-input edge cases** — proper nouns, technical or borrowed words not covered by Lexique400 or the liaison rules. Accepted limitation (D1, D4).
@@ -86,7 +90,6 @@ The interface already warns the learner about optional schwa, nasal vowels and s
 
 - **Contract test for free-phone recognizers** — not written; the diagnostic set is the natural data for it (Testing Conventions).
 - **Third-party licenses** — list the components and their licenses. To check: `misaki[en]`, which Kokoro uses, brings in `phonemizer-fork` (GPL-3.0-or-later).
-- **Decision Log** — paste the D63-D79 drafts after D62.
 - Link `docs/pipeline_cli.md` from `experiments/README.md`.
 - Add `.pytest_cache/` to `.gitignore` if missing.
 

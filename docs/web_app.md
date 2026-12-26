@@ -1,6 +1,6 @@
 # Running the web app (backend + frontend)
 
-The backend only calls `PaulouPipeline` (D13); the frontend only talks to the backend's `/api`. There are no accounts and no database: prepared sentences live in memory, and recordings are scored without being stored. "D" numbers refer to the project's Decision Log.
+The backend only calls `PaulouPipeline` (D13); the frontend only talks to the backend's `/api`. There are no accounts and no database: prepared sentences live in memory, and recordings are scored without being stored, except those a learner sends in a report (D80, below). "D" numbers refer to the project's Decision Log.
 
 Run everything from the package directory, `paulou/` (the one containing `core/`, `stages/`, `backend/`, `frontend/`, `pipeline.py`).
 
@@ -52,6 +52,8 @@ Environment variables, all optional.
 | `PAULOU_TTS_LIMIT_PER_MINUTE`, `PAULOU_TTS_LIMIT_PER_HOUR` | `20`, `200` | Per client: sentence preparations plus guide audio. `0` = no limit (D71) |
 | `PAULOU_ATTEMPT_LIMIT_PER_MINUTE`, `PAULOU_ATTEMPT_LIMIT_PER_HOUR` | `30`, `300` | Per client: scored recordings. `0` = no limit (D71) |
 | `PAULOU_TRUST_FORWARDED_FOR` | off | `1` tells clients apart by the last `X-Forwarded-For` address. Set it only behind one trusted proxy, and do not expose the backend port then (D71) |
+| `PAULOU_REPORTS_DIR` | unset | Folder that stores learners' reports. The report buttons appear only when it is set (D80) |
+| `PAULOU_REPORT_LIMIT_PER_MINUTE`, `PAULOU_REPORT_LIMIT_PER_HOUR` | `5`, `30` | Per client: reports. `0` = no limit (D80) |
 | `PAULOU_STATIC_DIR` | unset | Folder of a built frontend for the backend to serve at `/`. Used by the single-container image (D75) |
 | `PAULOU_PHONE_STATS_PATH` | unset | A real calibration table (same JSON as `pipeline_cli --phone-stats`). Unset: the API reports `calibrated=false` and no numeric scores |
 | `PAULOU_TIMING_OFFSET_MS` | `50` | Word-timing shift, for the edge-tts voice only (D49) |
@@ -69,23 +71,45 @@ All under `/api`. Errors are `{"detail": {"code": "...", "message": "..."}}`.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /health` | `{status: warming_up\|ready\|error, calibrated, detail}` |
+| `GET /health` | `{status: warming_up\|ready\|error, calibrated, detail, reports_enabled}` |
 | `POST /sentences` `{text}` | Prepares a sentence, at most 300 characters: normalizes the text (numbers, abbreviations, D68), splits it, makes the normal-speed audio. Synchronous. Returns `sentence_id`, `text` (normalized) and `chunks[].units[]`. The same text gives the same id and is prepared once |
 | `GET /sentences/{id}/audio?speed=normal\|slow&chunk=N` or `&unit=ID` | MP3 of the whole sentence, a chunk or a unit. The slow version (rate 0.7, D6) is made in the background after preparation; a request that comes earlier waits for it (D72) |
 | `POST /attempts` multipart: `sentence_id`, exactly one of `chunk_index` / `unit_id` / `whole_sentence=true` (D59), `audio` | Scores one recording, synchronously (D52). Returns per-unit `ops` (in the order of the expected sounds, each with `kind` M / S_near / S / D / I and `near_reasons` codes, D64), `feedback_text`, and `score` fields that are `null` until `calibrated` |
+| `POST /reports` multipart: `report` (JSON), `audio` | Stores one report (D80) and returns `{report_id}`. `kind="result"`: the recording, the attempt shown and the unit disagreed with. `kind="lesson"`: `issues`, any of `split`, `pronunciation`, `audio` or none (D81), and no recording. Both carry the sentence as typed and as shown |
 | `GET /guide/audio?text=…` | A short word or phrase read aloud (MP3), for the guide's example buttons (D62). Letters, spaces, apostrophes and hyphens only, at most 40 characters |
 
 | Status | Error codes |
 |---|---|
-| 404 | `sentence_not_found` (sentences live in memory: prepare it again), `chunk_not_found`, `unit_not_found` |
-| 413 | `audio_too_large` |
-| 422 | `empty_text`, `text_too_long`, `no_content`, `text_not_supported`, `invalid_target`, `invalid_guide_text`, `bad_audio`, `audio_too_short`, `audio_too_long` |
+| 404 | `sentence_not_found` (sentences live in memory: prepare it again), `chunk_not_found`, `unit_not_found`, `reports_disabled` |
+| 413 | `audio_too_large`, `report_too_large` |
+| 422 | `empty_text`, `text_too_long`, `no_content`, `text_not_supported`, `invalid_target`, `invalid_guide_text`, `bad_audio`, `audio_too_short`, `audio_too_long`, `invalid_report` |
 | 429 | `rate_limited`, with a `Retry-After` header |
-| 500 | `scoring_failed` |
+| 500 | `scoring_failed`, `report_failed` |
 | 502 | `preparation_failed`, `audio_unavailable` |
 | 503 | `model_not_ready` |
 
 **Speed**, measured on 2 laptop cores (D74): 2-5.3 s to prepare a sentence, 0.44 s to score a chunk and 0.78 s a whole sentence (medians). The slow audio is ready about 3-8 s after preparation. Details in [`latency_http/RESULTS.md`](../paulou/experiments/results/latency_http/RESULTS.md).
+
+## Learners' reports
+
+Off unless `PAULOU_REPORTS_DIR` is set (D80). Each report is one folder, `<date>_<number>/`, with `report.json` and, for a result, the recording as the browser sent it. On the public Space the folder is a private Storage Bucket; the setup is in [`space/DEPLOY.md`](../paulou/space/DEPLOY.md).
+
+To read them, from the package directory:
+
+```bash
+hf buckets sync hf://buckets/<user>/<bucket> data/reports --delete
+python -m experiments.runners.review_reports          # writes data/reports.html
+```
+
+The page shows what the learner saw next to what the current code answers, with the recording. Run it again after a fix to see which reports changed. `--no-rerun` needs no model.
+
+**To delete one report**, delete its folder from the bucket, then sync again so that it leaves your computer too:
+
+```bash
+hf buckets rm hf://buckets/<user>/<bucket>/<date>_<number> --recursive
+```
+
+Reports older than 180 days are deleted when the backend starts, after each new report, and from the local copy by `review_reports`.
 
 ## Tests
 
@@ -108,6 +132,7 @@ cd frontend && PAULOU_CHROMIUM=/path/to/chromium node e2e/smoke.mjs
 - **Results** start with counts: "x/y words correct · a/b sounds correct · n close". There is no numeric score while `calibrated=false` (D57).
 - **Needs fixing** comes first, then **You did well**, with at most 2 items each and the largest errors first.
 - **One chip per word or linked pair.** A chip opens its sound-by-sound view (correct, close, replaced, missing, extra), with **Hear the model** and **Hear yourself**. The first unit with a problem opens by itself.
+- **Reports** (D80), when they are on: "I don't agree" in a word's card, and "Report a mistake" under the sentence. Nothing is sent before the learner presses the send button, under a text that says what is sent.
 - **Pronunciation guide** (D60): each French sound with how to make it, spellings and examples to listen to, plus linking, elision and rhythm. Its content is in `frontend/src/guideData.ts`. Switching tabs keeps the current practice.
 
 Where things are decided: close or replaced, in the backend (`stages/speech_assessment/phone_similarity.py`, a short hand-written table, D64); all wording, in the frontend (`learnerText.tsx`, D66). `feedback_text` stays in the API but is not displayed.

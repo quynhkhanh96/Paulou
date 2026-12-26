@@ -53,7 +53,7 @@ class AppState:
     decode_lock: threading.Lock = field(default_factory=threading.Lock)
     ready: threading.Event = field(default_factory=threading.Event)
     warmup_error: str | None = None
-    # D71: "tts" and "attempt" buckets, built from settings by `build_rate_limiters`.
+    # D71: "tts", "attempt" and "report" (D80) buckets, built from settings by `build_rate_limiters`.
     rate_limiters: dict[str, SlidingWindowLimiter] = field(default_factory=dict)
     # D72: background jobs (the slow reference pass). ONE worker: jobs queue
     # up instead of running several TTS passes at once on the same CPU.
@@ -108,13 +108,16 @@ def get_state(request: Request) -> AppState:
 
 
 def build_rate_limiters(settings: Settings) -> dict[str, SlidingWindowLimiter]:
-    """The two D71 buckets; a limit of 0 turns that window off."""
+    """The D71 buckets, plus "report" (D80); a limit of 0 turns that window off."""
     return {
         "tts": SlidingWindowLimiter(
             [(settings.tts_limit_per_minute, 60.0), (settings.tts_limit_per_hour, 3600.0)]
         ),
         "attempt": SlidingWindowLimiter(
             [(settings.attempt_limit_per_minute, 60.0), (settings.attempt_limit_per_hour, 3600.0)]
+        ),
+        "report": SlidingWindowLimiter(
+            [(settings.report_limit_per_minute, 60.0), (settings.report_limit_per_hour, 3600.0)]
         ),
     }
 

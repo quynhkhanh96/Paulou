@@ -28,7 +28,7 @@ vi.mock("./useRecorder", async () => {
 });
 
 const mocked = vi.mocked(api);
-const ready = { status: "ready" as const, calibrated: false, detail: null };
+const ready = { status: "ready" as const, calibrated: false, detail: null, reports_enabled: true };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -137,7 +137,7 @@ describe("App", () => {
   });
 
   it("locks recording until the speech model is ready", async () => {
-    mocked.getHealth.mockResolvedValue({ status: "warming_up", calibrated: false, detail: null });
+    mocked.getHealth.mockResolvedValue({ status: "warming_up", calibrated: false, detail: null, reports_enabled: false });
     mocked.createSentence.mockResolvedValue(SENTENCE);
     await prepareSentence();
 

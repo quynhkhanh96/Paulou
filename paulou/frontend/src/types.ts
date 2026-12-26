@@ -21,6 +21,17 @@ export interface Chunk {
   units: Unit[];
 }
 
+// What looks or sounds wrong in a lesson, in the learner's terms (D81). Optional.
+export type LessonIssue = "split" | "pronunciation" | "audio";
+
+export type Report = {
+  /** The sentence as the learner typed it, before normalization. */
+  typed_text: string;
+  sentence: Sentence;
+  tab: string | null;
+  unit_id: string | null;
+} & ({ kind: "result"; attempt: Attempt } | { kind: "lesson"; issues: LessonIssue[] });
+
 export interface Sentence {
   sentence_id: string;
   text: string;
@@ -58,6 +69,8 @@ export interface Health {
   status: "warming_up" | "ready" | "error";
   calibrated: boolean;
   detail: string | null;
+  /** Whether this server takes reports (D80). */
+  reports_enabled: boolean;
 }
 
 export type Target =

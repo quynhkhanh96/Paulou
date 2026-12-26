@@ -29,6 +29,23 @@ While the Space rebuilds, the old version stays online. Wait until the Space
 page shows "Running" on the new commit, then reload the app and prepare the
 sentence again: a page left open keeps its old result.
 
+## Learners' reports (D80)
+
+Do this once. Without it the app runs as before, with no report buttons.
+
+1. Create a **private** bucket: `hf buckets create paulou-reports --private`
+   (or huggingface.co → New → Bucket). Check that it is private: it will hold
+   people's voices.
+2. Space → Settings → **Storage Buckets**: attach it, mount path `/reports`,
+   read and write.
+3. Space → Settings → **Variables**: `PAULOU_REPORTS_DIR=/reports`.
+4. Once the Space is running again, send one report of each kind from the
+   app. "The report could not be saved" means that the container (user 1000)
+   cannot write to the mount: the container log has the reason.
+5. Delete the test reports (all of them, then check that the list is empty):
+   `hf buckets rm <user>/<bucket> --recursive`
+6. Read later ones on your computer: see "Learners' reports" in `docs/web_app.md`.
+
 ## Checks on the live Space
 
 - The page loads, "Loading the speech model" disappears, a sentence

@@ -15,6 +15,7 @@ Standard library only.
 
 import argparse
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -49,6 +50,22 @@ def plan_copy(src_root: Path) -> list[tuple[Path, Path]]:
     return sorted(plan, key=lambda item: item[1].as_posix())
 
 
+def source_version(src_root: Path) -> str:
+    """Commit of the GitHub repo being deployed, "-dirty" with uncommitted
+    changes, "unknown" outside git. Stored with every learner report (D80)."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(src_root), *args], capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    try:
+        commit = git("rev-parse", "--short=12", "HEAD")
+        return commit + ("-dirty" if git("status", "--porcelain", "--", ".") else "")
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
 def sync(src_root: Path, space_repo: Path) -> int:
     if not (space_repo / ".git").exists():
         raise FileNotFoundError(f"{space_repo} is not a git clone of the Space")
@@ -63,6 +80,7 @@ def sync(src_root: Path, space_repo: Path) -> int:
         dest = space_repo / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
+    (space_repo / "backend" / "VERSION").write_text(source_version(src_root) + "\n", encoding="utf-8")
     return len(plan)
 
 

@@ -874,3 +874,57 @@ textarea::placeholder {
     flex-wrap: wrap;
   }
 }
+
+/* Reports (D80, D81). */
+.btn-small {
+  gap: 0.4rem;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.92rem;
+}
+.btn-soft.btn-small svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+}
+.report {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+}
+.report-panel {
+  display: grid;
+  gap: 0.8rem;
+  width: 100%;
+  background: var(--cream);
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+}
+.report-issues {
+  display: grid;
+  gap: 0.5rem;
+}
+.report-issues p {
+  margin: 0;
+  font-weight: 600;
+}
+.report-issues .note {
+  font-weight: 400;
+}
+.report-chip {
+  font: inherit;
+  color: var(--ink);
+  background: #fff;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 0.45rem 0.9rem;
+  cursor: pointer;
+}
+.report-chip:hover {
+  background: var(--sand);
+}
+.report-chip[aria-pressed="true"] {
+  color: #fff;
+  background: var(--slate);
+  border-color: var(--slate);
+}

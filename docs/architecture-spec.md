@@ -2,7 +2,7 @@
 
 Internal design reference: data models, stage interfaces, API and folder layout. The README is the public summary; the Decision Log ("D" numbers) explains why things are the way they are. When this note and the README disagree, this note is right. When this note and the code disagree, the code is right and this note needs an update.
 
-Last checked against the code: 2026-12-25.
+Last checked against the code: 2026-12-26.
 
 ---
 
@@ -103,7 +103,7 @@ UnitResult {
 
 `PhoneStats { mean, std, sample_size }` lives in `stages/speech_assessment/calibration.py`.
 
-**Not in the model:** attempts are scored and returned, never stored (D53). An `Attempt` type will be needed for progress tracking (Roadmap).
+**Not in the model:** attempts are scored and returned, not stored (D53), except inside a report the learner sends (D80). An `Attempt` type will be needed for progress tracking (Roadmap).
 
 **Dormant:** `RawPhoneScore`, `PhoneScore` and the `GOPScorer` protocol belong to the design that D36 replaced. Nothing uses them; do not use them in new code.
 
@@ -270,13 +270,15 @@ It takes and returns plain data, and knows nothing about HTTP or the UI (D13). S
 | `POST /api/sentences` | `analyze_sentence`, `synthesize_reference` (normal), then the slow pass in the background |
 | `GET /api/sentences/{id}/audio` | `slice_reference` |
 | `POST /api/attempts` | `score_attempt` |
+| `POST /api/reports` | — |
 | `GET /api/guide/audio` | `synthesize_text` |
 | `GET /api/health` | — |
 
 - **Startup** (`AppState.warm_up`): loads the recognizer, then the voice, then analyses one sentence, and only then reports `ready` (D52, D69, D74).
 - **Prepared sentences** stay in memory (`store.py`, the 32 most recently used). After a restart, the page has to prepare the sentence again.
 - **One at a time:** scoring behind `decode_lock` (D52), synthesis behind the voice's own lock (D69), background slow passes on one worker (D72).
-- **Recordings** are converted to WAV with ffmpeg (D56), scored in memory, and not stored or logged.
+- **Recordings** are converted to WAV with ffmpeg (D56), scored in memory, and not stored or logged, unless the learner sends one in a report.
+- **Reports** (`reports.py`, D80) are folders on disk: what the learner saw, and the recording for a result. Off unless a folder is set; deleted after 180 days. `experiments/runners/review_reports.py` runs them through the current code.
 - **Rate limits** per client, in memory (`rate_limit.py`, D71).
 
 ---
@@ -288,6 +290,7 @@ It takes and returns plain data, and knows nothing about HTTP or the UI (D13). S
 | Where | Two containers | One container, a Hugging Face Space on 2 CPU cores |
 | Frontend served by | nginx, which also forwards `/api` | the backend (`PAULOU_STATIC_DIR`) |
 | Models and lexicon | downloaded on first start (D73) | downloaded when the image is built (`prefetch.py`) |
+| Learners' reports | off | a private Storage Bucket mounted as a folder (D80) |
 | Rate limit per | all users together | visitor (`PAULOU_TRUST_FORWARDED_FOR=1`) |
 
 Both install with `backend/constraints.txt`. Measured speed is in D74.
@@ -316,7 +319,7 @@ repo root
     │   ├── constraints.txt, requirements*.txt
     │   └── api/                    # main, settings, dependencies, schemas, mappers, store, rate_limit,
     │                               #   audio_convert, phone_stats, pipeline_factory, lexique_download,
-    │                               #   prefetch, and routers/ (health, sentences, attempts, guide)
+    │                               #   prefetch, reports, and routers/ (health, sentences, attempts, guide, reports)
     ├── frontend/                   # src/, e2e/ (browser smoke test), Dockerfile, nginx.conf
     ├── space/                      # Dockerfile, README, DEPLOY.md, sync_to_space.py
     ├── docker-compose.yml, docker-compose.bench.yml, Dockerfile.backend

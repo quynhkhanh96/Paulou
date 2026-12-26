@@ -8,7 +8,9 @@ import { panelId, tabId, Tabs } from "./Tabs";
 import type { Sentence } from "./types";
 import { useHealth } from "./useHealth";
 
-const EXAMPLES = ["Les enfants ont acheté des pommes.", "Je voudrais un petit café, s'il vous plaît."];
+// The first sentences a newcomer tries. The lesson and the reference voice
+// should agree on them (D81-D84): listen to both before changing one.
+const EXAMPLES = ["Il est six heures, tout est fermé.", "Vous avez l'heure, s'il vous plaît ?"];
 const MAX_CHARS = 300;
 
 export function App() {
@@ -16,6 +18,8 @@ export function App() {
   const [view, setView] = useState<string>("practice");
   const [text, setText] = useState("");
   const [sentence, setSentence] = useState<Sentence | null>(null);
+  // What was typed for `sentence`, whose own text is already normalized (D68).
+  const [typedText, setTypedText] = useState("");
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -28,6 +32,7 @@ export function App() {
     setError(null);
     try {
       setSentence(await createSentence(value, controller.signal));
+      setTypedText(value);
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return;
       setSentence(null);
@@ -84,8 +89,9 @@ export function App() {
           <Practice
             key={sentence.sentence_id}
             sentence={sentence}
+            typedText={typedText}
             health={health}
-            onExpired={() => void prepare(sentence.text)}
+            onExpired={() => void prepare(typedText)}
           />
         </>
       ) : (

@@ -50,12 +50,14 @@ The test names in these files say what is checked.
 | `unit/test_pipeline.py` | `PaulouPipeline` with stub stages: lazy loading, normalization, unit ids, caches, warm-up (D48). |
 | `unit/test_pipeline_cli.py` | `pipeline_cli.py` with a stub pipeline: arguments and output files (D50). |
 | `unit/test_registry.py` | `register`, `build`, `is_registered`. |
+| `unit/test_review_reports.py` | `review_reports.py` with the stub pipeline: same / changed / failed, escaping, matching words after a rule change (D80). |
 | `unit/test_timing_alignment.py` | `locate_spans`: finds units in the audio, raises when the texts differ (D48). |
 | `api/test_attempts.py` | `POST /attempts`: targets, bad recordings, hidden scores, one decode at a time. |
 | `api/test_audio_convert.py` | A real browser recording converted to WAV (D56). |
 | `api/test_guide.py` | `GET /guide/audio`: accepted texts, speeds, errors (D62). |
 | `api/test_health.py` | `GET /health` while loading, ready or failed. |
 | `api/test_mappers.py` | Core models to API responses: five op kinds, no confidence, scores hidden (D57, D64). |
+| `api/test_reports.py` | `POST /reports` and its storage (D80): what is stored, what is refused, limits, deletion after 180 days, off by default. |
 | `api/test_sentences.py` | `POST /sentences` and its audio clips (background pass: see D72 below). |
 | `api/test_settings_and_stats.py` | Settings, placeholder statistics, startup warm-up. |
 | `api/test_store.py` | Store of prepared sentences: eviction, retry, locks. |
@@ -452,12 +454,13 @@ Pure helpers of `experiments/runners/benchmark_http.py` (Roadmap "MVP — next w
 | Test | Purpose | Expected outcome |
 |---|---|---|
 | `test_static_frontend_is_served_next_to_the_api` | With `static_dir`, the backend serves the built frontend and the API still answers. | `/` and `/assets/...` served; `/api/health` is JSON; a sentence prepares. |
+| `test_browsers_revalidate_the_page_so_a_deployment_shows_up` | A browser must not keep the old app after a deployment (D82). | `/` has `Cache-Control: no-cache`; an unchanged page answers 304. |
 | `test_without_static_dir_the_app_serves_the_api_only` | docker compose (nginx serves the frontend) is unchanged. | `/` is 404; `/api/health` is 200. |
 | `test_static_dir_setting` | `PAULOU_STATIC_DIR` read; unset by default. | None by default; path when set. |
 | `test_prefetch_loads_every_model_in_the_warm_up_order` | The build-time prefetch goes through the same steps as the startup warm-up. | decode, TTS warm-up, analysis of `WARM_UP_SENTENCE`. |
 | `test_prefetch_fails_the_build_when_a_model_cannot_be_fetched` | A build that could not fetch a model must fail (unlike the runtime warm-up). | The error propagates. |
 | `test_plan_copies_the_app_and_the_space_files_only` | `space/sync_to_space.py` copies the app, not `node_modules`, `dist`, `e2e`, caches, tests or data. | Exact list of destinations, with `Dockerfile` and `README.md` at the root. |
-| `test_sync_replaces_old_app_files_and_keeps_git_files` | Files deleted in the repo disappear from the Space; `.git` and `.gitattributes` are kept. | Old file gone; `.gitattributes` unchanged. |
+| `test_sync_replaces_old_app_files_and_keeps_git_files` | Files deleted in the repo disappear from the Space; `.git` and `.gitattributes` are kept. | Old file gone; `.gitattributes` unchanged; `backend/VERSION` written (D80). |
 | `test_sync_refuses_a_folder_that_is_not_a_git_clone` | A typo in the path cannot fill a random folder. | `FileNotFoundError`. |
 
 ---

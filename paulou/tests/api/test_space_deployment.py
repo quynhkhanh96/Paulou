@@ -29,6 +29,16 @@ def test_static_frontend_is_served_next_to_the_api(tmp_path):
         assert client.post("/api/sentences", json={"text": "Bonjour les amis"}).status_code == 200
 
 
+def test_browsers_revalidate_the_page_so_a_deployment_shows_up(tmp_path):
+    client, _ = make_client(static_dir=_static(tmp_path))
+    with client:
+        page = client.get("/")
+        assert page.headers["cache-control"] == "no-cache"
+        again = client.get("/", headers={"If-None-Match": page.headers["etag"]})
+        assert (again.status_code, again.headers["cache-control"]) == (304, "no-cache")
+        assert "cache-control" not in client.get("/assets/app.js").headers
+
+
 def test_without_static_dir_the_app_serves_the_api_only():
     client, _ = make_client()
     with client:
@@ -110,6 +120,7 @@ def test_sync_replaces_old_app_files_and_keeps_git_files(tmp_path):
 
     assert (space / "Dockerfile").read_text() == "space/Dockerfile"
     assert (space / "core" / "models.py").exists()
+    assert (space / "backend" / "VERSION").read_text().strip()  # stored with learner reports (D80)
     assert not (space / "stages" / "old_stage.py").exists()
     assert (space / ".gitattributes").read_text() == "*.pth filter=lfs"
     assert not (space / "data").exists() and not (space / "tests").exists()

@@ -4,7 +4,11 @@ Thank you for your interest. Paulou is a personal project built alongside a PhD,
 
 ## Report a wrong result
 
-Paulou's rules have been checked on a small number of sentences, so real examples matter. [Open an issue](https://github.com/quynhkhanh96/paulou/issues) with:
+Paulou's rules have been checked on a small number of sentences, so real examples matter.
+
+The quickest way is in [the app](https://khanhdtq-paulou.hf.space/): **"I don't agree"** in a word's card sends your recording privately, and **"Report a mistake"** under the sentence covers the splitting, the pronunciation and the audio.
+
+To say more, or to discuss it, [open an issue](https://github.com/quynhkhanh96/paulou/issues) with:
 
 - the exact sentence you typed;
 - what Paulou showed (a screenshot is ideal);
@@ -40,7 +44,7 @@ For a small fix, open a pull request directly. For a new feature, a new model or
 - Functions called from another module have type hints.
 - Code, comments and docstrings are in English.
 - API keys come from environment variables, never from the code.
-- Recordings sent to the app are scored in memory. Do not store or log them.
+- Recordings sent to the app are scored in memory. Do not store or log them. The only exception is a report the learner chose to send (`backend/api/reports.py`), which is deleted after 6 months at most.
 
 ### Adding a voice or a recognizer
 

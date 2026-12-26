@@ -84,6 +84,21 @@ await step("a word chip opens its card, the clips play", async () => {
   if (/could not play/i.test(label)) throw new Error(`own clip: ${label}`);
   await shot("3b-card");
 });
+await step("report a result, with the recording (D80)", async () => {
+  const card = page.getByRole("region", { name: /^Details:/ });
+  await card.getByRole("button", { name: /don't agree/i }).click();
+  await shot("3c-report-result");
+  await card.getByRole("button", { name: /send with my recording/i }).click();
+  await card.getByText(/your report was sent/i).waitFor({ timeout: 10000 });
+  await shot("3d-report-sent");
+});
+await step("report the lesson (D80)", async () => {
+  await page.getByRole("button", { name: /report a mistake/i }).click();
+  await page.getByRole("button", { name: /where it is split/i }).click();
+  await shot("3e-report-lesson");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.locator(".sentence-card").getByText(/your report was sent/i).waitFor({ timeout: 10000 });
+});
 await step("drill one unit", async () => {
   await page.locator("button.unit", { hasText: "petits" }).click();
   await page.getByRole("button", { name: /record "petits"/i }).click();

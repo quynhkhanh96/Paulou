@@ -705,6 +705,62 @@ In the rule engine, a final "f" links only in "neuf" before "ans", "heures", "ho
 **Tradeoff accepted:** Model fixes published upstream no longer arrive by themselves; the commit has to be changed by hand. Lexique400 is still not pinned (D73).
 **Status:** Implemented (2026-12-25). The commits are the latest ones on that date, older than the first Space build, so the models in use do not change. The Space was rebuilt with the pinned downloads and runs (2026-12-25).
 
+### D80 — Learners can report a result or a lesson; reports are weak signals, stored in a private bucket for 6 months at most
+**Decision:** Two buttons, shown only when the server has a reports folder and a contact address (`PAULOU_REPORTS_DIR`, `PAULOU_REPORTS_CONTACT`):
+- **"I don't agree with this result"**, in a word's result card. Nothing to choose. It sends the recording, the whole attempt as shown and the unit the card belongs to.
+- **"Something wrong in this lesson?"**, under the sentence. The learner ticks one or more kinds of problem (split, liaison, number/date/abbreviation, phonetic symbols, voice, something else), without saying where. The tab and unit on screen are sent along as a hint. No recording.
+
+Both also send the sentence as typed, because the text shown is already normalized (D68). A text above each send button says what is sent, that it is used only to find and fix mistakes, that it is deleted after 6 months at most, and where to write to have it deleted earlier, with the report number.
+
+Storage is one folder per report (`backend/api/reports.py`). On the Space the folder is a private Hugging Face Storage Bucket mounted as a volume. Reports over 180 days are deleted at startup and after each new report. `experiments/runners/review_reports.py` runs downloaded reports through the current code and writes a page with the old and new answers side by side.
+**Rationale:**
+- The rules were checked by hand on few sentences (D70). Real cases show where they fail, and a recording lets a scoring case be run again after a fix.
+- Reporting is voluntary, so each extra question loses reports. One word can hold several wrong labels of different kinds at once, so a choice such as "I said it correctly" / "it missed my mistake" does not fit a word either. Finding the wrong sound is left to whoever reviews.
+- The report carries what was on screen, since the prepared sentence may already have left the store (D53).
+- The Space's own disk is lost at every restart. A bucket has no history, so deleting a recording removes it; in a Git-based dataset it would stay in past commits. Mounted as a folder, it needs no new dependency and no token in the Space.
+**Alternatives considered:**
+- Tapping the wrong word or gap in the sentence and choosing the correction (a first draft; rejected by Khanh: too much to ask from a volunteer, better suited to an annotator).
+- A private dataset repo (rejected: history, see above). GitHub issues only (rejected: public, and needs an account).
+- Storing every attempt (rejected: people's voices without a reason they agreed to).
+**Tradeoff accepted:**
+- Reports do not say which sound or which gap is wrong, and are not a sample of all attempts: they cannot give an error rate.
+- The recordings may only be used to find and fix mistakes. A dataset or a publication would need a separate consent, asked before sending.
+- Deletion on request is done by hand, and only the report number links a report to a person.
+- The contact address is public on the page.
+- Nothing is deleted while the Space sleeps or is stopped: expired reports go at the next start, or have to be removed by hand if the Space is shut down for good.
+- `review_reports` scores again only when the current code still groups the reported words into whole units; otherwise it shows the new lesson without a score.
+**Status:** Implemented (2026-12-26), not deployed yet. Tested with the stub pipeline and a real browser; not tested with the real models or a real bucket. Changes D75 ("Recordings are not stored"): true for attempts, except those a learner sends.
+
+### D81 — Lighter report buttons: no categories to read, no contact address, no report number; new example sentences
+**Decision:** Changes to D80, before its first release:
+- Both entry points are real buttons with a flag icon ("I don't agree", "Report a mistake") instead of underlined text.
+- The list of six kinds of problem is replaced by three optional taps: "Where it is split", "Pronunciation", "Audio". A lesson report can be sent without choosing any.
+- The contact address (`PAULOU_REPORTS_CONTACT`) and the report number shown after sending are removed. Reports are on when `PAULOU_REPORTS_DIR` is set. The panel still says what is sent, that it is used only to fix mistakes, and that it is deleted after 6 months at most.
+- The two example sentences of the start page become "Mes amis arrivent à huit heures." and "J'adore les animaux, et vous ?".
+**Rationale:**
+- Underlined text looks like a link that leaves the page (Khanh).
+- The six kinds followed the pipeline's stages: the learner had to sort the mistake the way a developer would, and a long list puts people off (Khanh). The three words name what a learner sees, says and hears. The sentence and its lesson are in the report, so the exact kind can be found when reading it.
+- Deleting one person's recording needs the report number, and nobody would keep it (Khanh). The 6-month limit covers the need.
+- The old examples held an optional *e* ("acheté", "petit") and "ont‿acheté", so correct speech was often marked wrong on the first try. The new ones have none of these and no nasal vowel, and show a liaison, an elision and two chunks each.
+**Alternatives considered:** No choice at all for a lesson (not chosen: one tap says where to look, and it is optional).
+**Tradeoff accepted:**
+- A lesson report may say nothing about what is wrong.
+- A recording sent by mistake cannot be taken back by the learner. Privacy law may still require a way to reach the maker; the Space page links to the GitHub repository. Not checked with a lawyer.
+**Status:** Implemented (2026-12-26), not deployed yet. The lessons of the two new sentences were checked on the live Space (chunks, liaisons, phonemes); reading them aloud was not.
+
+### D82 — Example sentences where the voice and the lesson agree; index.html is revalidated on every visit
+**Decision:**
+- The two example sentences of the start page are "Il est six heures, tout est fermé." and "Vous avez l'heure, s'il vous plaît ?". They replace those of D81.
+- When the backend serves the frontend (`PAULOU_STATIC_DIR`), `index.html` is sent with `Cache-Control: no-cache`: the browser asks the server at each visit whether it changed. The files under `assets/` have a hash in their name and keep the default behaviour.
+**Rationale:**
+- Kokoro reads eSpeak's phonemes, not the lesson's, and the two can differ on links: eSpeak says "arrivent‿à" with /t/ where the lesson expects none, and the /z/ of "les animaux" is not heard in the audio (Khanh). An example where the voice contradicts the lesson is a bad first impression. For the two chosen sentences, eSpeak's links are the same as the lesson's. They have no optional *e* and no nasal vowel, and show liaisons in /z/ and /t/, elisions, and two chunks each.
+- Without a `Cache-Control` header, a browser may reuse an old page without asking. After a deployment, Khanh's normal window kept the old app while a private window had the new one.
+**Tradeoff accepted:**
+- Only the examples avoid the mismatch; it remains for the sentences learners type (Roadmap).
+- Browsers that hold a page from before this change keep it until their own cache expires or the page is reloaded.
+- nginx (local Docker) is unchanged.
+**Status:** Implemented (2026-12-26). Khanh checked the audio of "Vous avez l'heure, s'il vous plaît ?" by ear, chose the other sentence, and saw a new version on the live Space without a forced reload.
+
 ---
 
 ## Engineering / codebase architecture
