@@ -116,3 +116,9 @@ def test_lone_hyphen_token_is_not_a_word(g2p):
 )
 def test_hyphenated_words_are_one_word(g2p, chunk, expected):
     assert [u.words for u in analyze_chunk(chunk, g2p)] == expected
+
+
+def test_interjections_stay_in_the_lesson(g2p):
+    # D84: "Ah" was dropped, so the lesson and the voice did not match.
+    units = analyze_chunk("Ah la la, c'est quoi ça ?", g2p)
+    assert [w for u in units for w in u.words] == ["Ah", "la", "la", "c'", "est", "quoi", "ça"]

@@ -36,6 +36,8 @@ export interface Sentence {
   sentence_id: string;
   text: string;
   chunks: Chunk[];
+  /** False: only the whole sentence can be played (D85). */
+  parts_audio: boolean;
 }
 
 export interface Op {

@@ -139,3 +139,18 @@ def test_warm_up_loads_the_model_and_runs_one_synthesis(fake_kokoro):
     assert len(FakeModel.calls) == 1
     provider.synthesize(TEXT)
     assert FakePipeline.loads == 1  # not loaded again
+
+
+def test_words_that_cannot_be_placed_give_audio_without_timings(fake_kokoro):
+    # D85: "Louis XIV" is read as three words. The audio is still good.
+    audio, timings = KokoroTTSProvider().synthesize("les enfants XIV")
+    assert timings == []
+    assert len(AudioSegment.from_file(io.BytesIO(audio), format="mp3")) > 0
+
+
+def test_vietnamese_marks_are_dropped_for_the_voice_only(fake_kokoro, monkeypatch):
+    heard = []
+    monkeypatch.setattr(FakePipeline, "g2p", lambda self, text: heard.append(text) or (PS, None))
+    _, timings = KokoroTTSProvider().synthesize("Bonjour Nguyễn")
+    assert set(heard) == {"Bonjour Nguyen"}
+    assert [t.word for t in timings] == ["Bonjour", "Nguyễn"]  # as in the lesson

@@ -341,6 +341,8 @@ endpoints there).
 | `test_slice_with_default_padding_and_fade` | Verify the function works with its documented defaults, not just explicit test values. | Output is longer than the raw requested clip. |
 | `test_slice_produces_valid_decodable_audio` | Sanity check that the output is well-formed audio, not corrupted data. | Decoding the sliced bytes doesn't raise. |
 | `test_from_lexique400_loads_known_words` *(requires `paulou/data/Lexique400.tsv`, git-ignored)* | Verify the real Lexique400 loader (Decision Log D30) returns correct phonemes for a known word. | `"bonjour" → ["b","ɔ̃","ʒ","u","ʁ"]`, `source == "dict"`. |
+| `test_the_most_frequent_pronunciation_wins_whatever_the_order`, `test_entries_with_the_same_pronunciation_add_up`, `test_without_a_usable_frequency_the_last_entry_wins` | One spelling, several pronunciations (D83), on small made-up files. | "est" → `["ɛ"]` in both orders; frequencies are summed; without them the last entry wins. |
+| `test_from_lexique400_reads_est_as_the_verb` *(requires Lexique400.tsv)* | The same on the real file. | `"est" → ["ɛ"]`. |
 | `test_from_lexique400_nasal_vowel_is_one_phoneme` *(requires Lexique400.tsv)* | Verify the combining-mark segmentation (base char + combining tilde = one phoneme), empirically validated against Lexique400's own ASCII phonetic column across all 189,863 rows. | `"avons" → ["a","v","ɔ̃"]`; last phoneme is 2 codepoints, 1 phoneme. |
 | `test_from_lexique400_has_substantial_coverage` *(requires Lexique400.tsv)* | Sanity check that the real database loaded, not an empty/truncated file. | Lexicon has over 100,000 entries. |
 | `test_from_lexique400_elided_clitics_are_real_dictionary_entries` *(requires Lexique400.tsv)* | Verify Lexique400 has its own entries for elided clitics ("l'", "d'", etc.) — confirmed to match `ELIDED_CLITICS` in `elision.py` exactly — so the eSpeak fallback (which mishandles these, see elision.py) is never reached for them via this path. | `"l'" → source="dict"`, `phonemes == ["l"]`. |
@@ -656,3 +658,23 @@ completing or skipping quickly.
 | `test_synthesize_returns_one_timing_per_word_roughly` | Verify word-boundary timing count is in the same ballpark as the word count — also implicitly verifies `boundary="WordBoundary"` was passed correctly (the library's default, `"SentenceBoundary"`, would give far fewer entries). | `abs(len(timings) - word_count) <= 2`. |
 | `test_word_timings_are_in_order_and_non_negative` | Verify timings are well-formed and chronological. | All timings satisfy `start_ms >= 0`, `end_ms >= start_ms`; `start_ms` values sorted. |
 | `test_slower_rate_produces_longer_or_equal_audio` | Verify the `float` rate → percentage-string conversion (`rate=0.7` → `"-30%"`) actually produces slower/longer audio. | `len(slow_audio) >= len(normal_audio)`. |
+
+## Sentences refused by mistake (D84)
+
+| Test | Purpose | Expected |
+|---|---|---|
+| `test_words_read_as_one_get_one_shared_window`, `test_grouping_keeps_the_question_mark_apart`, `test_a_lone_dash_joins_the_word_before_it` (`test_kokoro_timing.py`) | eSpeak reads "parce que" and "qu'est-ce que" as one word and drops a lone dash. | One timing per group, windows still touch. |
+| `test_matching_counts_are_left_alone_without_asking_espeak`, `test_an_unexplained_difference_still_raises` | Nothing changes for other sentences; a real mismatch is still refused. | No extra eSpeak call; `ValueError`. |
+| `test_a_word_is_never_tagged_as_punctuation`, `test_interjections_stay_in_the_lesson` *(need spaCy)* | "Ah" in "Ah la la" is a word. | Tagged INTJ, present in the units. |
+| `test_c_cedilla_before_a_vowel_is_an_elision` | "ç'a été". | `["s"]`. |
+
+## Warning instead of a refusal, symbols, Vietnamese names (D85)
+
+| Test | Purpose | Expected |
+|---|---|---|
+| `test_words_that_cannot_be_placed_give_audio_without_timings` (`test_kokoro_tts.py`), `test_unplaced_words_give_the_whole_audio_without_spans` (`test_pipeline.py`) | The voice reads a different number of words, or other words. | Audio, no timings, no spans, no exception. |
+| `test_audio_without_timings_is_not_stored` (`test_tts_caching.py`) | A later fix must not be hidden by an old cache entry. | Nothing on disk. |
+| `test_without_word_timings_the_sentence_still_works_as_a_whole` (`tests/api/test_sentences.py`) | The learner keeps the lesson and the whole-sentence audio. | 200 with `parts_audio: false`; clips answer 404 `clip_unavailable`. |
+| `test_text_the_voice_cannot_read_gets_an_actionable_error` (`tests/api/test_sentences.py`) | Too long, or nothing to say. | 422 `text_not_supported`. |
+| `test_spoken_symbols.py` | Dates, euros, degrees, "&", "/", "n°5", emoji. | Exact spoken form, idempotent. |
+| `test_vietnamese_letters.py`, `test_vietnamese_marks_are_dropped_for_the_voice_only` (`test_kokoro_tts.py`), `test_a_vietnamese_name_is_not_spelled_out` (`test_g2p.py`, *needs espeak-ng*) | Marks are dropped for eSpeak only. | "Nguyễn" -> "Nguyen"; "Lê" and "Señor" unchanged; the lesson keeps "Nguyễn". |

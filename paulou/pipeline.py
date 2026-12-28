@@ -34,6 +34,7 @@ Operations:
 """
 
 import importlib
+import logging
 from dataclasses import replace
 from functools import cached_property
 
@@ -49,6 +50,8 @@ from stages.speech_assessment.speech_assessment import score_chunk
 from stages.tts.audio_slicing import slice_audio
 from stages.tts.caching import CachingTTSProvider
 from stages.tts.timing_alignment import locate_spans
+
+logger = logging.getLogger("paulou.pipeline")
 
 AUDIO_FORMAT = "mp3"
 
@@ -149,7 +152,13 @@ class PaulouPipeline:
 
     def synthesize_reference(self, sentence: Sentence, rate: float = 1.0) -> ReferenceAudio:
         audio, word_timings = self.tts.synthesize(sentence.text, rate=rate)
-        chunk_spans, unit_spans = locate_spans(sentence, word_timings)
+        try:
+            chunk_spans, unit_spans = locate_spans(sentence, word_timings)
+        except ValueError as exc:
+            # D85: the learner can still hear the whole sentence, record and be
+            # scored. No clip is better than a clip of the wrong word.
+            logger.warning("no chunk or unit clips for this sentence: %s", exc)
+            chunk_spans, unit_spans = [], {}
         return ReferenceAudio(audio=audio, chunk_spans=chunk_spans, unit_spans=unit_spans)
 
     def synthesize_text(self, text: str, rate: float = 1.0) -> bytes:

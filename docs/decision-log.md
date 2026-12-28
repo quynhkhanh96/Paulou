@@ -761,6 +761,47 @@ Storage is one folder per report (`backend/api/reports.py`). On the Space the fo
 - nginx (local Docker) is unchanged.
 **Status:** Implemented (2026-12-26). Khanh checked the audio of "Vous avez l'heure, s'il vous plaît ?" by ear, chose the other sentence, and saw a new version on the live Space without a forced reload.
 
+### D83 — A word with several pronunciations gets the most frequent one
+**Decision:** `load_lexique400` adds up the frequency (`10_FreqMot`) of the entries that share a pronunciation, and keeps the pronunciation with the highest total. On a tie, or without a usable frequency, the last entry wins, as before. This replaces the last-entry rule of D30.
+**Rationale:** Lexique has one entry per word and category. "est" is the verb /ɛ/ and the noun /ɛst/ (east), and the noun came last: "Il est six heures" expected /ɛst/ on the live Space, so correct speech was shown with two missing sounds. "est" is among the most common words of French, and "c'est" uses the same entry. D30 had judged the ~719 words concerned to be minor variants from a sample.
+**Alternatives considered:** Choosing by part of speech (not done now: it would also separate "à l'est" from "il est", but `G2PProvider.phonemize` receives only the word, and spaCy's tags are sometimes wrong). A hand-written list of exceptions (rejected: it would miss some).
+**Tradeoff accepted:** The rarer word gets the pronunciation of the common one: "à l'est" now expects /ɛ/, and two words such as "les fils" (sons or threads) are not told apart.
+**Status:** Implemented (2026-12-26), not deployed yet. Tested on small made-up files; the real Lexique400 could not be reached from the sandbox.
+
+### D84 — Interjections, "parce que" and "qu'est-ce que" no longer make a sentence refused
+**Decision:** Three fixes for sentences the app refused with "The voice reads part of this text differently from how it is written":
+- `tag_sentence` never returns a token with a letter or digit as punctuation; it becomes INTJ.
+- `group_text_words` (pure, `kokoro_timing.py`) joins the neighbouring words that eSpeak reads as one ("parce que", "qu'est-ce que", "tout le monde", "tant pis") before the timings are computed. The words of such a phrase share one audio clip. A lone dash, which eSpeak drops, joins the word before it.
+- "ç'" is added to the elided words ("ç'a été").
+**Rationale:**
+- Reported by a friend of Khanh's with "Ah la la ç'est quoi ça?" (2026-12-27). spaCy tags "Ah" as punctuation there, so the lesson lost a word that the voice read, and the strict check of `locate_spans` (D48) refused the sentence.
+- Looking for the cause showed a more common one: eSpeak writes "parce que" as one word, so D69's one-to-one match between words and phonemes failed. Confirmed on the live Space with "Je reste ici parce que je suis malade."
+- On 123 everyday sentences written for this check, 13 were refused before and 1 after.
+**Alternatives considered:** A fixed list of the phrases (rejected: eSpeak's own list is longer and may change). Asking eSpeak word by word (rejected: it would lose the liaisons).
+**Tradeoff accepted:**
+- "Listen" on "parce" or on "que" plays "parce que".
+- A slash between words ("mon/ma") is still refused.
+- The strict check stays: a new mismatch refuses the sentence rather than cutting the wrong audio.
+**Status:** Implemented (2026-12-27), not deployed yet. Checked with the real spaCy, eSpeak and misaki 0.9.4; not with Kokoro itself.
+
+### D85 — A mismatch between voice and lesson gives a warning, not a refusal; more symbols written out; Vietnamese marks dropped for eSpeak
+**Decision:**
+- **Warning.** When the words of the audio cannot be matched with the lesson, the learner still gets the lesson, the whole-sentence audio, recording and results. Chunks and units have no clip of their own: their tabs play the whole sentence, "Hear the model" is hidden, and a note says so. The API answers `parts_audio: false`.
+- **Normalization** (extends D68). Written out: dates with a year, day first ("15/03/2026"), euros ("12,50 €"), "°C", "n°5" and "&". Emoji, arrows and bullets are removed. "/" becomes "sur" before a number ("18/20") and a space elsewhere ("mon/ma", "15/03").
+- **Vietnamese names.** `drop_vietnamese_marks` (pure) removes the marks of letters that French does not use, only where eSpeak reads the text: the G2P fallback and Kokoro's phonemes. The screen keeps "Nguyễn".
+**Rationale:**
+- A refusal gave the learner nothing, although only the cuts were unknown (Khanh, 2026-12-28).
+- With "5 €" or "Tom & Jerry" the voice said a word ("euros", "et") that the lesson did not have.
+- eSpeak spells out a word with a letter it does not know: "Nguyễn" was read letter by letter.
+- On 186 difficult inputs written for this check, 28 could not be matched before and 14 after; on the 123 everyday sentences of D84, 1 before and 0 after. The rest now gets the warning.
+**Alternatives considered:** Guessing the cuts (rejected: a clip of the wrong word teaches a mistake). Removing every foreign mark (rejected: eSpeak reads "Señor" well, "Senor" less well).
+**Tradeoff accepted:**
+- Vietnamese names are read the French way.
+- "15/03" without a year is read "quinze trois", and a real fraction such as "1/2" is read "un sur deux".
+- Audio without word timings is not cached, so that a later fix takes effect.
+- Not covered: Roman numerals, e-mail addresses, "@name", "ami·e·s", "m²", "+" and "=". These get the warning, and the lesson can expect other sounds than the voice says.
+**Status:** Implemented (2026-12-28), not deployed yet. Changes the last tradeoff of D84: a mismatch no longer refuses the sentence. Checked with the real spaCy, eSpeak and misaki 0.9.4; not with Kokoro itself.
+
 ---
 
 ## Engineering / codebase architecture

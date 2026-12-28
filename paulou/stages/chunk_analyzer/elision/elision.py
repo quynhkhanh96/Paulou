@@ -48,6 +48,7 @@ ELIDED_CLITICS: dict[str, list[str]] = {
     "s'": ["s"],
     "t'": ["t"],
     "c'": ["s"],
+    "ç'": ["s"],  # "ç'a été": "ça" before a vowel
 }
 
 

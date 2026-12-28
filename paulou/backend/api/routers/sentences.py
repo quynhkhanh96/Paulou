@@ -2,8 +2,9 @@
 
 Preparation is synchronous and slow (analyze ~2.6-13 s + one TTS pass
 ~1 s, D52); the frontend shows a loading state. The normal-speed pass is
-made eagerly, because `locate_spans` (strict, D48) fails on text the TTS
-spells differently (e.g. digits) and that must surface at submit time. The
+made eagerly, so that the answer can say whether chunks and units have their
+own clips (`parts_audio`, D85): they have none when the words of the audio
+could not be matched with the lesson. The
 slow pass (rate 0.7, D6) is started in the background right after
 preparation (D72; one job at a time), so the first "Listen slowly" usually
 finds it ready; a click that comes first waits for the same job (one
@@ -46,13 +47,12 @@ def _prepare(state: AppState, text: str) -> PreparedSentence:
     try:
         reference = pipeline.synthesize_reference(sentence, rate=1.0)
     except ValueError:
-        # locate_spans: the TTS service spelled something differently (D48)
-        logger.exception("reference audio does not match the text")
+        # e.g. too long for the voice, or nothing it can say
+        logger.exception("the voice cannot read this text")
         raise api_error(
             422,
             "text_not_supported",
-            "The voice reads part of this text differently from how it is written "
-            "(numbers, symbols and abbreviations are the usual cause). Write them out as words.",
+            "The voice cannot read this text. Try a shorter sentence, written in words.",
         )
     except Exception:
         logger.exception("synthesize_reference failed")
@@ -84,7 +84,10 @@ def create_sentence(body: SentenceRequest, state: AppState = Depends(get_state))
         # slowly" is usually ready by the time the learner clicks it. Not
         # counted by the rate limit (D71): it is not a request.
         state.background.submit(_precompute_slow, state, prepared)
-    return to_sentence_response(sentence_id, prepared.sentence)
+    normal = prepared.references["normal"]
+    return to_sentence_response(
+        sentence_id, prepared.sentence, parts_audio=bool(normal.chunk_spans and normal.unit_spans)
+    )
 
 
 def _make_reference(state: AppState, prepared: PreparedSentence, speed: str) -> ReferenceAudio:
@@ -127,6 +130,8 @@ def get_audio(
 
     reference = prepared.reference(speed, make_reference)
 
+    if (chunk is not None or unit is not None) and not reference.chunk_spans:
+        raise api_error(404, "clip_unavailable", "Only the whole sentence can be played.")  # D85
     if chunk is not None:
         if chunk >= len(reference.chunk_spans):
             raise api_error(404, "chunk_not_found", "No such chunk.")

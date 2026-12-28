@@ -72,7 +72,7 @@ All under `/api`. Errors are `{"detail": {"code": "...", "message": "..."}}`.
 | Endpoint | Purpose |
 |---|---|
 | `GET /health` | `{status: warming_up\|ready\|error, calibrated, detail, reports_enabled}` |
-| `POST /sentences` `{text}` | Prepares a sentence, at most 300 characters: normalizes the text (numbers, abbreviations, D68), splits it, makes the normal-speed audio. Synchronous. Returns `sentence_id`, `text` (normalized) and `chunks[].units[]`. The same text gives the same id and is prepared once |
+| `POST /sentences` `{text}` | Prepares a sentence, at most 300 characters: normalizes the text (numbers, abbreviations, D68), splits it, makes the normal-speed audio. Synchronous. Returns `sentence_id`, `text` (normalized), `chunks[].units[]` and `parts_audio`: `false` when only the whole sentence can be played, because the words of the audio could not be matched with the lesson (D85). The same text gives the same id and is prepared once |
 | `GET /sentences/{id}/audio?speed=normal\|slow&chunk=N` or `&unit=ID` | MP3 of the whole sentence, a chunk or a unit. The slow version (rate 0.7, D6) is made in the background after preparation; a request that comes earlier waits for it (D72) |
 | `POST /attempts` multipart: `sentence_id`, exactly one of `chunk_index` / `unit_id` / `whole_sentence=true` (D59), `audio` | Scores one recording, synchronously (D52). Returns per-unit `ops` (in the order of the expected sounds, each with `kind` M / S_near / S / D / I and `near_reasons` codes, D64), `feedback_text`, and `score` fields that are `null` until `calibrated` |
 | `POST /reports` multipart: `report` (JSON), `audio` | Stores one report (D80) and returns `{report_id}`. `kind="result"`: the recording, the attempt shown and the unit disagreed with. `kind="lesson"`: `issues`, any of `split`, `pronunciation`, `audio` or none (D81), and no recording. Both carry the sentence as typed and as shown |
@@ -80,7 +80,7 @@ All under `/api`. Errors are `{"detail": {"code": "...", "message": "..."}}`.
 
 | Status | Error codes |
 |---|---|
-| 404 | `sentence_not_found` (sentences live in memory: prepare it again), `chunk_not_found`, `unit_not_found`, `reports_disabled` |
+| 404 | `sentence_not_found` (sentences live in memory: prepare it again), `chunk_not_found`, `unit_not_found`, `clip_unavailable` (`parts_audio` is `false`), `reports_disabled` |
 | 413 | `audio_too_large`, `report_too_large` |
 | 422 | `empty_text`, `text_too_long`, `no_content`, `text_not_supported`, `invalid_target`, `invalid_guide_text`, `bad_audio`, `audio_too_short`, `audio_too_long`, `invalid_report` |
 | 429 | `rate_limited`, with a `Retry-After` header |
@@ -128,7 +128,7 @@ cd frontend && PAULOU_CHROMIUM=/path/to/chromium node e2e/smoke.mjs
 
 ## What the interface shows
 
-- **Practice** has one tab per chunk plus **Whole sentence** (D59). In a chunk tab, the learner drills the whole chunk or one unit. A red tie marks the words joined by a liaison (D76).
+- **Practice** has one tab per chunk plus **Whole sentence** (D59). In a chunk tab, the learner drills the whole chunk or one unit. A red tie marks the words joined by a liaison (D76). When the parts have no audio of their own, every tab plays the whole sentence and a note says so (D85).
 - **Results** start with counts: "x/y words correct · a/b sounds correct · n close". There is no numeric score while `calibrated=false` (D57).
 - **Needs fixing** comes first, then **You did well**, with at most 2 items each and the largest errors first.
 - **One chip per word or linked pair.** A chip opens its sound-by-sound view (correct, close, replaced, missing, extra), with **Hear the model** and **Hear yourself**. The first unit with a problem opens by itself.
@@ -141,5 +141,6 @@ Where things are decided: close or replaced, in the backend (`stages/speech_asse
 
 - **Browsers:** tested in Chrome on a laptop and a phone. Safari and Firefox are untested.
 - **"Hear yourself"** cuts the recording at the recognizer's timestamps, plus 80 ms on each side (D65). How closely the cut matches the word has not been measured.
+- **Text the voice reads in its own way** ("Louis XIV", "PhD", an e-mail address): the parts have no audio of their own (D85), and the lesson can expect other sounds than the voice says.
 - **Expected mistakes** are explained next to the result when they appear: an extra sound that may link to the next chunk (D51), a dropped optional *e*, an extra consonant after a nasal vowel (D47).
 - **Not built:** a view of the recording along time (D37), progress tracking, accounts.

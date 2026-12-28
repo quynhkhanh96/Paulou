@@ -79,7 +79,7 @@ ReferenceAudio {                  # one TTS pass; the slow pass is a second one 
     audio: bytes                  # MP3 (pipeline.AUDIO_FORMAT)
     chunk_spans: list[tuple[int, int]]          # (start_ms, end_ms) per chunk
     unit_spans: dict[str, tuple[int, int]]      # keyed by unit id
-}
+}                                 # both empty: only the whole audio is usable (D85)
 
 AlignmentOp {                     # D37
     op_type: Literal["match", "substitution", "insertion", "deletion"]
@@ -117,9 +117,9 @@ UnitResult {
 
 `stages/parsing/text_normalization.py::normalize_for_speech(text) -> str` — pure (D68).
 
-- Unifies apostrophes to `'` and writes out abbreviations, times, ordinals, percentages, decimals and integers.
+- Unifies apostrophes to `'` and writes out abbreviations, dates, times, ordinals, euros, degrees, percentages, decimals, integers, "&" and "/". Removes emoji, arrows and bullets (D85).
 - Runs in `analyze_sentence`, before any parser. The result is what the learner sees, hears and practises.
-- **Limits:** partial coverage (no dates, currencies or Roman numerals); "un/une" is right only for a short list of nouns.
+- **Limits:** partial coverage (no Roman numerals, e-mail addresses or most units); "un/une" is right only for a short list of nouns.
 
 ### 1. Sentence parser — swappable
 
@@ -152,7 +152,7 @@ class G2PProvider(Protocol):
     def phonemize(self, word: str) -> tuple[list[str], str]: ...   # phonemes, "dict" or "espeak"
 ```
 
-Lexique400 first, eSpeak NG for words it does not have (D30). The lexicon is passed as a constructor argument through `stage_kwargs` (D48). The source is not kept in the unit, so nothing shows later which words came from eSpeak.
+Lexique400 first, eSpeak NG for words it does not have (D30). A word with several pronunciations gets the most frequent one (D83). The lexicon is passed as a constructor argument through `stage_kwargs` (D48). The source is not kept in the unit, so nothing shows later which words came from eSpeak.
 
 **2b. POS tags** — `pos/spacy_tagger.py::tag_sentence`, spaCy `fr_core_news_sm`. A plain function, not swappable (D26). Also used by the rule-based parser.
 
@@ -168,7 +168,7 @@ Consonants: s, x, z → /z/; t, d → /t/; n → /n/; and rarely r → /ʁ/, p �
 
 **Limits:** the word lists are short starter lists (16 words with an aspirated *h*). Rare words and unusual syntax are expected to fail (D4).
 
-**2d. Elision** — `elision/elision.py::detect_elision(word)`, pure (D28). A closed list: l', d', j', m', t', s', n', qu', c'. No consonant is added, so it never competes with liaison. *Enchaînement* (see Glossary) is not modelled.
+**2d. Elision** — `elision/elision.py::detect_elision(word)`, pure (D28). A closed list: l', d', j', m', t', s', n', qu', c', ç'. No consonant is added, so it never competes with liaison. *Enchaînement* (see Glossary) is not modelled.
 
 **2e. Unit assembly** — `assembly/unit_assembler.py::assemble_units`, pure (D23). From left to right: an elided word joins the next one (`elision_group`); a pair whose liaison applies becomes a `liaison_group`, with the consonant between the two words' phonemes; any other word is a `single`. A consonant the first word already ends in is not doubled (*sept heures*, *cet ami*), and a voiceless one becomes voiced (*six heures* → /sizœʁ/, D78).
 
@@ -184,11 +184,11 @@ class TTSProvider(Protocol):
 
 One pass for the whole sentence, then cut, so that prosody and liaisons stay natural (D5). The slow version is a second pass at rate 0.7, not a stretched copy (D6). Output is MP3, cached on disk by text, voice and rate (`caching.py`, D7).
 
-**`kokoro`** (default, D69): Kokoro-82M on CPU, French voice `ff_siwis`. Word timings come from the durations the model predicts (`kokoro_timing.py`, pure). One synthesis at a time. A sentence too long for the model raises an error instead of being cut. **Limit:** the accuracy of the word timings has not been measured.
+**`kokoro`** (default, D69): Kokoro-82M on CPU, French voice `ff_siwis`. Word timings come from the durations the model predicts (`kokoro_timing.py`, pure); words that eSpeak reads as one ("parce que") share one window (D84). One synthesis at a time. A sentence too long for the model raises an error instead of being cut. **Limit:** the accuracy of the word timings has not been measured.
 
 **`edge_tts`**, **`azure_neural`** (D31): online services. edge-tts timings are off and need a shift; the backend applies 50 ms (D49).
 
-**Finding chunks and units in the audio** — `timing_alignment.py::locate_spans(sentence, word_timings)`, pure (D48). Compares letters and digits only and raises `ValueError` if the voice and the units do not spell the same text. If one spoken word covers two units, both get the same span.
+**Finding chunks and units in the audio** — `timing_alignment.py::locate_spans(sentence, word_timings)`, pure (D48). Compares letters and digits only and raises `ValueError` if the voice and the units do not spell the same text. If one spoken word covers two units, both get the same span. `synthesize_reference` catches the error and returns the audio with empty spans: the learner can play the whole sentence, not its parts (D85).
 
 **Cutting** — `audio_slicing.py::slice_audio`: 20 ms fades, and 50 ms of silence on each side (D5).
 

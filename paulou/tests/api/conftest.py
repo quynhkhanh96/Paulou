@@ -92,6 +92,7 @@ class StubPipeline:
         self.tts_calls: list[tuple[str, float]] = []
         self.fail_analyze: Exception | None = None
         self.fail_tts: Exception | None = None
+        self.no_timings = False
         self.analyze_delay_s = 0.0
         self.synthesize_text_calls: list[tuple[str, float]] = []
         self.fail_synthesize_text: Exception | None = None
@@ -127,7 +128,9 @@ class StubPipeline:
         if self.fail_tts:
             raise self.fail_tts
         if any(c.isdigit() for c in sentence.text):
-            raise ValueError("TTS words and sentence units do not spell the same text")
+            raise ValueError("Sentence too long for Kokoro")
+        if self.no_timings:  # D85: audio, but the words could not be placed in it
+            return ReferenceAudio(audio=mp3_bytes(WORD_MS), chunk_spans=[], unit_spans={})
         words = sentence.text.split()
         step = int(WORD_MS / rate)
         timings = [WordTiming(w, i * step, i * step + step - 20) for i, w in enumerate(words)]

@@ -22,7 +22,9 @@ How phoneme words map to text words: espeak keeps one phoneme word per
 whitespace-separated text word for French (checked on 15 sentences with
 espeak-ng 1.52 through phonemizer: liaison, elision, hyphens, numbers
 written out, « » quotes), so the i-th text token goes with the i-th phoneme
-token. A liaison consonant is written at the END of the first word by
+token. The exception is a few fixed phrases that espeak reads as one word
+("parce que", "qu'est-ce que"): `group_text_words` finds them, and the phrase
+then gets one window (D84). A liaison consonant is written at the END of the first word by
 espeak ("les enfants" -> "lez ɑ̃fˈɑ̃z"), so it falls in the first word's
 window. If the two token counts ever differ, this raises rather than guess
 (same policy as `locate_spans`): a mis-placed window would cut the wrong
@@ -46,7 +48,7 @@ KNOWN LIMITS (D69, accepted for MVP):
 """
 
 import string
-from collections.abc import Container, Sequence
+from collections.abc import Callable, Container, Sequence
 
 from core.models import WordTiming
 
@@ -61,6 +63,42 @@ def _has_letters(token: str) -> bool:
     return any(ch.isalnum() for ch in token)
 
 
+_LONGEST_PHRASE = 4
+
+
+def group_text_words(
+    text: str, phonemes: str, phonemize: Callable[[str], str]
+) -> list[str]:
+    """The text's words, with the phrases that espeak reads as ONE word joined
+    ("Parce que"), so that there is one item per word of `phonemes`.
+
+    Returns the plain words when the counts already agree. Otherwise tries,
+    from left to right, whether 4, 3 or 2 neighbouring words come out of
+    `phonemize` as a single word, and joins a lone dash, which espeak drops, to
+    the word before it. The result can still have the wrong count;
+    `word_timings_from_durations` then raises.
+    """
+    words = text.split()
+    target = len(phonemes.split())
+    if len(words) == target:
+        return words
+    groups: list[str] = []
+    i = 0
+    while i < len(words):
+        size = 1
+        for n in range(min(_LONGEST_PHRASE, len(words) - i), 1, -1):
+            phrase = " ".join(words[i : i + n])
+            if all(_has_letters(w) for w in words[i : i + n]) and len(phonemize(phrase).split()) == 1:
+                size = n
+                break
+        if groups and not _has_letters(words[i]) and not phonemize(words[i]).strip():
+            groups[-1] += " " + words[i]  # a lone dash: espeak drops it
+        else:
+            groups.append(" ".join(words[i : i + size]))
+        i += size
+    return groups
+
+
 def word_timings_from_durations(
     text: str,
     phonemes: str,
@@ -68,6 +106,7 @@ def word_timings_from_durations(
     vocab: Container[str],
     frame_ms: float = FRAME_MS,
     offset_ms: int = 0,
+    words: Sequence[str] | None = None,
 ) -> list[WordTiming]:
     """One WordTiming per text token that has a letter or digit.
 
@@ -75,7 +114,8 @@ def word_timings_from_durations(
     the model; `durations` is its `pred_dur` (start token, one entry per
     character of `phonemes` that is in `vocab`, end token); `vocab` is the
     model's symbol table (`KModel.vocab`). `offset_ms` shifts every window
-    (positive = later), clamped at 0.
+    (positive = later), clamped at 0. `words` replaces `text.split()` when some
+    words are read together (`group_text_words`).
 
     `WordTiming.word` is the text token as written ("enfants", "pommes.",
     "allez-vous"); `locate_spans` compares words letter by letter, so the
@@ -84,7 +124,7 @@ def word_timings_from_durations(
     Raises ValueError if the token counts differ, if `durations` does not
     match the kept characters, or if a word has no phoneme in `vocab`.
     """
-    text_tokens = text.split()
+    text_tokens = list(words) if words is not None else text.split()
     phoneme_tokens = phonemes.split()
     if len(text_tokens) != len(phoneme_tokens):
         raise ValueError(

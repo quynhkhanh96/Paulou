@@ -67,3 +67,11 @@ def test_known_limitation_content_mistagged_as_adverb():
     result = tag_sentence("Il est trop content de venir.")
     tagged_words = {word: pos for word, pos in result}
     assert tagged_words["content"] == "ADV"
+
+
+def test_a_word_is_never_tagged_as_punctuation():
+    # spaCy tags "Ah" as PUNCT here; the word then vanished from the lesson and
+    # the sentence was refused (D84, reported by a learner).
+    tags = dict(tag_sentence("Ah la la, c'est quoi ça ?"))
+    assert tags["Ah"] == "INTJ"
+    assert tags[","] == tags["?"] == "PUNCT"

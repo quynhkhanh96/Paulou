@@ -57,6 +57,7 @@ export function LearnerResults({ attempt, sentence, recording, recordingUrl, rep
                   id={cardId}
                   view={view}
                   sentenceId={sentence.sentence_id}
+                  hasClip={sentence.parts_audio}
                   recording={recording}
                   report={
                     reporting &&
@@ -217,12 +218,14 @@ function WordCard({
   id,
   view,
   sentenceId,
+  hasClip,
   recording,
   report,
 }: {
   id: string;
   view: UnitView;
   sentenceId: string;
+  hasClip: boolean;
   recording: Blob | null;
   report: React.ReactNode;
 }) {
@@ -235,7 +238,9 @@ function WordCard({
           <span lang="fr">{view.label}</span> <span className="ipa">/{view.unit.ipa}/</span>
         </span>
         <span className="audio">
-          <PlayButton src={audioUrl(sentenceId, "normal", { kind: "unit", unitId: view.unit.id })} label={TEXT.hearModel} />
+          {hasClip && (
+            <PlayButton src={audioUrl(sentenceId, "normal", { kind: "unit", unitId: view.unit.id })} label={TEXT.hearModel} />
+          )}
           <HearYourself recording={recording} span={view.span} />
         </span>
       </div>

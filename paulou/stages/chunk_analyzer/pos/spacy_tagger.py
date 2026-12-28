@@ -38,6 +38,7 @@ point to.
 import spacy
 
 _NLP = None
+_NOT_A_WORD = frozenset({"PUNCT", "SYM", "SPACE"})
 
 
 def _get_nlp():
@@ -53,6 +54,19 @@ def tag_sentence(sentence: str) -> list[tuple[str, str]]:
 
     Must be called on the full sentence, not isolated word fragments — see
     module docstring.
+
+    A token with a letter or digit is never PUNCT, SYM or SPACE: spaCy tags
+    "Ah" in "Ah la la" as PUNCT, and the callers drop punctuation, so the word
+    was missing from the lesson but not from the voice, and the sentence was
+    refused (D84). Such a token is returned as INTJ.
     """
     doc = _get_nlp()(sentence)
-    return [(token.text, token.pos_) for token in doc]
+    return [
+        (
+            token.text,
+            "INTJ"
+            if token.pos_ in _NOT_A_WORD and any(ch.isalnum() for ch in token.text)
+            else token.pos_,
+        )
+        for token in doc
+    ]

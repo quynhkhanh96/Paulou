@@ -40,10 +40,13 @@ def to_unit_dto(unit: PronunciationUnit) -> UnitDTO:
     )
 
 
-def to_sentence_response(sentence_id: str, sentence: Sentence) -> SentenceResponse:
+def to_sentence_response(
+    sentence_id: str, sentence: Sentence, parts_audio: bool = True
+) -> SentenceResponse:
     return SentenceResponse(
         sentence_id=sentence_id,
         text=sentence.text,
+        parts_audio=parts_audio,
         chunks=[
             ChunkDTO(index=i, text=chunk.text, units=[to_unit_dto(u) for u in chunk.units])
             for i, chunk in enumerate(sentence.chunks)

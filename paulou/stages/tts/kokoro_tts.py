@@ -43,6 +43,7 @@ Python < 3.13 (the backend image uses 3.11). See backend/requirements-kokoro.txt
 """
 
 import io
+import logging
 import threading
 
 import numpy as np
@@ -50,7 +51,10 @@ from pydub import AudioSegment
 
 from core.models import WordTiming
 from core.registry import register
-from stages.tts.kokoro_timing import word_timings_from_durations
+from stages.tts.kokoro_timing import group_text_words, word_timings_from_durations
+from stages.vietnamese_letters import drop_vietnamese_marks
+
+logger = logging.getLogger("paulou.tts")
 
 SAMPLE_RATE = 24_000
 REPO_ID = "hexgrad/Kokoro-82M"
@@ -111,10 +115,14 @@ class KokoroTTSProvider:
         by the backend's startup warm-up (`PaulouPipeline.warm_up_tts`)."""
         self.synthesize("Bonjour.")
 
+    def _phonemize(self, text: str) -> str:
+        return self._g2p(drop_vietnamese_marks(text))[0]
+
     def synthesize(self, text: str, rate: float = 1.0) -> tuple[bytes, list[WordTiming]]:
         with self._lock:
             self._ensure_loaded()
-            phonemes, _ = self._g2p(text)
+            phonemes = self._phonemize(text)
+            words = group_text_words(text, phonemes, self._phonemize)
             kept = sum(1 for ch in phonemes if ch in self._model.vocab)
             if not kept:
                 raise ValueError(f"Nothing to synthesize in {text!r}")
@@ -128,7 +136,17 @@ class KokoroTTSProvider:
             )
 
         durations = [int(d) for d in output.pred_dur.reshape(-1).tolist()]
-        timings = word_timings_from_durations(
-            text, phonemes, durations, self._model.vocab, offset_ms=self.timing_offset_ms
-        )
+        try:
+            timings = word_timings_from_durations(
+                text,
+                phonemes,
+                durations,
+                self._model.vocab,
+                offset_ms=self.timing_offset_ms,
+                words=words,
+            )
+        except ValueError as exc:
+            # The audio is fine, only the place of each word is unknown (D85).
+            logger.warning("no word timings: %s", exc)
+            timings = []
         return _to_mp3(output.audio.numpy()), timings

@@ -26,7 +26,7 @@ const unit = (id: string, word: string, phonemes: string[]): Unit => ({
 });
 
 const SENTENCE: Sentence = {
-  sentence_id: "s",
+  sentence_id: "s", parts_audio: true,
   text: "bonjour les amis",
   chunks: [
     { index: 0, text: "bonjour", units: [unit("c0_unit_0", "bonjour", ["b", "ɔ" + N, "ʒ", "u", "ʁ"])] },

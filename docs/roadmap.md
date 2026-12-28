@@ -37,7 +37,7 @@ To be decided once the launch is done; the order below is not a priority order.
    - Optional liaisons in general: the design was to accept them with or without the consonant, but the code only expects the version without it, so making the liaison shows an extra sound.
    - Chains: in "les anciens amis" both liaisons are obligatory, but a unit holds two words, so only the first is kept (D23) and the /z/ before "amis" shows as an extra sound.
 - **The voice and the lesson disagree on some links.** Kokoro reads eSpeak's phonemes, not ours. On "les animaux" eSpeak asks for the /z/ but it is not heard (Khanh, 2026-12-26). On "arrivent à" and "voudrais un" eSpeak makes an optional liaison that the lesson does not expect, so copying the voice can show an extra sound. To look at: give Kokoro the lesson's own phonemes, and check whether the /z/ is lost in the synthesis or in the cut (D82).
-- **Give Kokoro the lesson's own phonemes** (Khanh, 2026-12-28), instead of letting eSpeak transcribe the sentence a second time. The voice would then be asked to say exactly what the lesson teaches, and the word-count mismatches between the two (D84) would disappear. The audio quality has to be checked by ear first.
+- **Give Kokoro the lesson's own phonemes** (Khanh, 2026-12-28), instead of letting eSpeak transcribe the sentence a second time. The voice would then be asked to say exactly what the lesson teaches, and the word-count mismatches between the two (D84, D85) would disappear. The audio quality has to be checked by ear first.
 - **A fourth kind of unit: fixed phrases ("locutions")** such as "parce que", "tout le monde", "tant pis" (Khanh, 2026-12-28), next to single words, liaisons and elisions. Practised, played and scored as one, with their usual short form: eSpeak says "tout le monde" as /tulmɔ̃d/, while the lesson builds it word by word.
 - **Optional schwa.** Lexique gives "acheté" as [aʃəte]; natural speech usually drops the schwa, which is shown as a missing `ə`. Needs a decision, e.g. treat schwa as an optional phoneme in `align_phonemes` (D38's equal-weight Levenshtein has no notion of optional phones).
 - **Chunking** (known weak cases in D67): split multiword prepositions ("rencontrés lors | de la mobilisation"), noun phrases cut after an adjective, one-word groups ("| associée |"), and cuts moved by spaCy mistags. Two directions:
@@ -76,7 +76,7 @@ The interface already warns the learner about optional schwa, nasal vowels and s
 - **Annotation screen for reports** (D80). Reports say that something is wrong, not which sound. A screen to label each sound (false rejection, false acceptance, wrong diagnosis; see the Glossary) would turn them into test data. Using recordings for anything else than finding mistakes, such as a published dataset, needs a separate consent.
 
 **Input and practice**
-- **Text normalization coverage** (D68): dates, currencies, units, Roman numerals, rare abbreviations, and "un/une" beyond the short noun list.
+- **Text normalization coverage** (D68, D85): units, Roman numerals, e-mail addresses, currencies other than the euro, rare abbreviations, and "un/une" beyond the short noun list.
 - **Free-input edge cases** — proper nouns, technical or borrowed words not covered by Lexique400 or the liaison rules. Accepted limitation (D1, D4).
 - **Paragraph-level practice** (several consecutive sentences, cross-sentence prosody and liaison).
 - **Progress tracking / attempt history** — never designed. Needs its own data model beyond `Attempt`.
@@ -112,7 +112,7 @@ Looking for a collaborator on the **TTS and Speech Assessment** components. The 
 - **`PipelineConfig`, `PaulouPipeline`, span location** (D48); **edge-tts hang fix** (D49); **manual end-to-end CLI** (D50, `docs/pipeline_cli.md`); **parser cache by sentence text** (D55, used by the Gemini parser only).
 - **Close vs far substitutions** (D64): `phone_similarity.py`, a short confusion table with reason codes.
 - **Rule-based chunker** (D67) replaces Gemini as the default: no API key, the same sentence always gives the same chunks, and a chunk boundary never falls inside an obligatory liaison or an elision. Resolves "Parser non-determinism" and, for the liaisons covered by the hard rule, "Liaison across chunk boundaries" (D51).
-- **Text normalization** (D68): apostrophes, numbers, times, common abbreviations. The learner sees and practises the normalized text.
+- **Text normalization** (D68, D85): apostrophes, numbers, times, dates, euros, common abbreviations and symbols. The learner sees and practises the normalized text.
 - **Hyphenated words** (D77): "Excusez-moi" or "puis-je" is one word; its pieces used to have no phonemes. **Liaison consonants already pronounced** (D78): "sept heures", "six heures", "cet ami" no longer expect the consonant twice. Both checked on the live Space (2026-12-25).
 - **Local TTS** (D69): Kokoro-82M is the default voice, with word timings from its predicted durations. The slow version is made in the background after preparation (D72).
 

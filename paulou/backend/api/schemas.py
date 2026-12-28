@@ -40,6 +40,8 @@ class SentenceResponse(BaseModel):
     sentence_id: str
     text: str
     chunks: list[ChunkDTO]
+    # False: only the whole sentence can be played, not its chunks and units (D85).
+    parts_audio: bool = True
 
 
 OpKind = Literal["M", "S_near", "S", "D", "I"]

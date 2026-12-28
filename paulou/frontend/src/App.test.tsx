@@ -80,6 +80,17 @@ describe("App", () => {
     expect(screen.getByText(/can take a few seconds to start the first time/i)).toBeInTheDocument();
   });
 
+  it("plays the whole sentence on every tab, with a note, when the parts have no clip (D85)", async () => {
+    mocked.createSentence.mockResolvedValue({ ...SENTENCE, parts_audio: false });
+    const user = await prepareSentence();
+    expect(await screen.findByText(/you can only listen to the whole sentence, not to each part/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Listen to the whole sentence" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /record this chunk/i })).toBeEnabled();
+    await user.click(screen.getByRole("tab", { name: "Whole sentence" }));
+    expect(screen.queryByText(/not to each part/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Listen" })).toBeInTheDocument();
+  });
+
   it("cancelling the preparation returns to the form", async () => {
     mocked.createSentence.mockReturnValue(new Promise(() => {}));
     const user = await prepareSentence();

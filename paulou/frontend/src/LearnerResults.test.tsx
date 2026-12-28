@@ -141,3 +141,18 @@ describe("LearnerResults", () => {
     expect(screen.getByText(/links this word to the next chunk/i)).toBeInTheDocument();
   });
 });
+
+test("without clips for the parts, a card has no model audio (D85)", async () => {
+  const { rerender } = renderResults(attempt([BONJOUR]));
+  expect(screen.getByRole("button", { name: /hear the model/i })).toBeInTheDocument();
+  rerender(
+    <LearnerResults
+      attempt={attempt([BONJOUR])}
+      sentence={{ ...SENTENCE, parts_audio: false }}
+      recording={new Blob(["x"])}
+      recordingUrl={null}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: /hear the model/i })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /hear yourself/i })).toBeInTheDocument();
+});

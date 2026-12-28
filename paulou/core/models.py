@@ -281,6 +281,8 @@ class ReferenceAudio:
       the units of the Sentence this was synthesized for.
     Spans are RAW positions in `audio`'s own timeline, before the silence
     padding and fade `slice_audio` adds at the cut edges (D5).
+    Both are EMPTY when the words of the audio could not be matched with the
+    sentence (D85): `audio` is then only good as a whole.
 
     The slow pass (D6) is a second ReferenceAudio made with a lower
     `rate`, not a field on this one.

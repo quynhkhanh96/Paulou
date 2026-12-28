@@ -89,7 +89,9 @@ export function Practice({ sentence, typedText, health, onExpired }: Props) {
   const reports = health?.reports_enabled ?? false;
   const modelReady = health?.status === "ready";
   const unit = !wholeSentence && unitId ? chunk.units.find((u) => u.id === unitId) : null;
-  const clipTarget = wholeSentence ? undefined : target;
+  // D85: without clips for the parts, every tab plays the whole sentence.
+  const wholeOnly = !wholeSentence && !sentence.parts_audio;
+  const clipTarget = wholeSentence || wholeOnly ? undefined : target;
 
   return (
     <div className="practice">
@@ -129,9 +131,14 @@ export function Practice({ sentence, typedText, health, onExpired }: Props) {
         aria-labelledby={tabId("practice", tab)}
       >
         <div className="row">
-          <PlayButton src={audioUrl(sentence.sentence_id, "normal", clipTarget)} label="Listen" emoji="🔊" />
+          <PlayButton src={audioUrl(sentence.sentence_id, "normal", clipTarget)} label={wholeOnly ? "Listen to the whole sentence" : "Listen"} emoji="🔊" />
           <PlayButton src={audioUrl(sentence.sentence_id, "slow", clipTarget)} label="Listen slowly" emoji="🐢" />
         </div>
+        {wholeOnly && (
+          <p className="note">
+            For this sentence, you can only listen to the whole sentence, not to each part. You can still record each part.
+          </p>
+        )}
         <p className="note listen-note">
           For a long sentence, "Listen slowly" can take a few seconds to start the first time.
         </p>

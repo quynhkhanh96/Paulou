@@ -78,6 +78,11 @@ class CachingTTSProvider:
 
         audio, timings = self._provider.synthesize(text, rate=rate)
 
+        if not timings:
+            # The words could not be placed (D85). Not stored, so that a fix of
+            # the timing code is not hidden by an old entry.
+            return audio, timings
+
         audio_path.write_bytes(audio)
         timings_path.write_text(
             json.dumps([[t.word, t.start_ms, t.end_ms] for t in timings]),

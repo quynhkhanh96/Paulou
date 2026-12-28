@@ -3,6 +3,7 @@ import type { Attempt, Op, Sentence } from "./types";
 export const SENTENCE: Sentence = {
   sentence_id: "abc123",
   text: "Bonjour les amis",
+  parts_audio: true,
   chunks: [
     {
       index: 0,

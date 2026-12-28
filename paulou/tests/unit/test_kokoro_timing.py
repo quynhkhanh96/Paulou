@@ -7,7 +7,7 @@ model. Durations are made up.
 
 import pytest
 
-from stages.tts.kokoro_timing import word_timings_from_durations
+from stages.tts.kokoro_timing import group_text_words, word_timings_from_durations
 
 LES_ENFANTS_TEXT = "Les enfants ont acheté des pommes."
 LES_ENFANTS_PS = "lez ɑ̃fˈɑ̃z ˈɔ̃t aʃtˈe de pˈɔm."
@@ -137,3 +137,51 @@ def test_word_with_no_known_phoneme_raises():
         word_timings_from_durations(
             LES_ENFANTS_TEXT, LES_ENFANTS_PS, _durations(LES_ENFANTS_PS, vocab), vocab
         )
+
+
+# --- Phrases espeak reads as one word (D84); real misaki output ------------
+
+_ESPEAK = {
+    "parce que": "paʁskˌə",
+    "Qu'est-ce que": "kɛskˌə",
+    "je suis": "ʒə syˈi",
+    "–": "",
+}
+
+
+def _phonemize(phrase):
+    return _ESPEAK.get(phrase, "x " * len(phrase.split()))
+
+
+def test_words_read_as_one_get_one_shared_window():
+    # "Je reste ici parce que je suis malade." was refused by the live app.
+    text, ps = "ici parce que je suis là.", "isˈi paʁskˌə ʒə syˌi lˈa."
+    words = group_text_words(text, ps, _phonemize)
+    assert words == ["ici", "parce que", "je", "suis", "là."]
+
+    vocab = _vocab_of(ps)
+    timings = word_timings_from_durations(text, ps, _durations(ps, vocab), vocab, words=words)
+    assert [t.word for t in timings] == words
+    assert all(a.end_ms == b.start_ms for a, b in zip(timings, timings[1:]))
+
+
+def test_grouping_keeps_the_question_mark_apart():
+    assert group_text_words("Qu'est-ce que c'est ?", "kɛskˌə sˈɛ ?", _phonemize) == ["Qu'est-ce que", "c'est", "?"]
+
+
+def test_a_lone_dash_joins_the_word_before_it():
+    assert group_text_words("Paris – Marseille", "paʁˈi maʁsˈɛj", _phonemize) == ["Paris –", "Marseille"]
+
+
+def test_matching_counts_are_left_alone_without_asking_espeak():
+    def never(_):
+        raise AssertionError("not needed")
+
+    assert group_text_words("les enfants", "lez ɑ̃fˈɑ̃", never) == ["les", "enfants"]
+
+
+def test_an_unexplained_difference_still_raises():
+    words = group_text_words("un deux trois", "a b", _phonemize)
+    vocab = _vocab_of("a b")
+    with pytest.raises(ValueError, match="words"):
+        word_timings_from_durations("un deux trois", "a b", _durations("a b", vocab), vocab, words=words)

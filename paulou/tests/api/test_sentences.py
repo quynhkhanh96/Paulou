@@ -84,7 +84,27 @@ def test_text_without_practicable_content_is_rejected(client):
     assert response.json()["detail"]["code"] == "no_content"
 
 
-def test_text_the_voice_spells_differently_gets_an_actionable_error(client):
+def test_without_word_timings_the_sentence_still_works_as_a_whole(client, pipeline):
+    # D85: used to be refused.
+    pipeline.no_timings = True
+    response = client.post("/api/sentences", json={"text": "Louis XIV est mort"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["parts_audio"] is False
+    url = f"/api/sentences/{body['sentence_id']}/audio"
+    assert client.get(url).status_code == 200
+    assert client.get(url, params={"speed": "slow"}).status_code == 200
+    for part in ({"chunk": 0}, {"unit": body["chunks"][0]["units"][0]["id"]}):
+        refused = client.get(url, params=part)
+        assert refused.status_code == 404
+        assert refused.json()["detail"]["code"] == "clip_unavailable"
+
+
+def test_with_word_timings_the_parts_have_audio(client):
+    assert client.post("/api/sentences", json={"text": "Bonjour les amis"}).json()["parts_audio"] is True
+
+
+def test_text_the_voice_cannot_read_gets_an_actionable_error(client):
     response = client.post("/api/sentences", json={"text": "J'ai 3 pommes"})
     assert response.status_code == 422
     detail = response.json()["detail"]

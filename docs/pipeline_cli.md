@@ -118,7 +118,7 @@ Clips are cut from the whole-sentence audio at the word timings given by the voi
 | `Lexique400 not found at ...` | Download it to `data/Lexique400.tsv`, or pass `--lexique-path` |
 | `No module named 'kokoro'` | Install `backend/requirements-kokoro.txt` (Python 3.11 or 3.12), or use `--tts edge_tts` |
 | `No implementation registered for stage=..., key=...` | Typo in an option, or an implementation missing from `_STAGE_MODULES` in `pipeline.py` |
-| `ValueError: ... do not spell the same text` | The voice read something differently from the written words, usually a symbol the normalization does not cover. Write it as words |
+| `reference` writes 0 chunk and unit clips | The voice read something differently from the written words, usually a symbol the normalization does not cover (D85). Write it as words |
 | `Recording needs sounddevice` | See section 1 |
 | `Loading weights` progress bar | Normal: the recognizer loads each time a command needs it |
 | Slow first run | The models are downloading |

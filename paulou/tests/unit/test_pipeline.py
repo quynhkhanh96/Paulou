@@ -273,3 +273,19 @@ def test_warm_up_tts_reaches_the_provider_behind_the_cache(tmp_path):
 def test_warm_up_tts_skips_a_provider_without_warm_up():
     _register_stubs()
     PaulouPipeline(CONFIG, STATS).warm_up_tts()  # the stub TTS has no warm_up: no error
+
+
+@pytest.mark.parametrize("timings", [[], [WordTiming("autre", 0, 90)]])
+def test_unplaced_words_give_the_whole_audio_without_spans(monkeypatch, timings):
+    # D85: this used to raise, and the learner got no lesson at all.
+    _register_stubs()
+    monkeypatch.setattr(
+        pipeline_module, "analyze_chunk", lambda text, g2p: [_unit("unit_0", text.split(), ["a"])]
+    )
+    pipe = PaulouPipeline(CONFIG, STATS)
+    sentence = pipe.analyze_sentence("Louis XIV")
+    monkeypatch.setattr(pipe.tts, "synthesize", lambda text, rate=1.0: (b"audio", timings))
+
+    ref = pipe.synthesize_reference(sentence)
+
+    assert (ref.audio, ref.chunk_spans, ref.unit_spans) == (b"audio", [], {})

@@ -23,13 +23,13 @@ EMPIRICALLY VERIFIED against Lexique400's own ASCII phonetic column
 (`2_Phono`, a reliable one-ASCII-character-per-phoneme encoding): 0
 mismatches in phoneme count across all 189,863 rows of the real file.
 
-KNOWN LIMITATION (Lexique400 data, not a code bug): ~719 words (0.4%)
-have more than one distinct pronunciation across different entries in the
-file (sampled cases were minor phonetic variants — schwa presence, vowel
-openness — not meaning-changing heteronyms, e.g. "maintenant"). Loading
-keeps whichever pronunciation appears LAST for such words; no
-disambiguation by grammatical category, frequency, or context is
-attempted.
+SEVERAL PRONUNCIATIONS (D83): ~719 words (0.4%) have more than one distinct
+pronunciation across their entries in the file. Most are minor variants, but
+some are different words: "est" is the verb /ɛ/ and the noun /ɛst/ (east).
+Loading keeps the most frequent one (column `10_FreqMot`, summed over the
+entries that share a pronunciation). KNOWN LIMITATION: the grammatical
+category and the context are not used, so the rarer word ("à l'est") gets
+the pronunciation of the common one.
 
 SYSTEM DEPENDENCY — the eSpeak-ng fallback shells out to the `espeak-ng`
 CLI, which must be installed as a system package (e.g. `apt install
@@ -55,6 +55,8 @@ import re
 import subprocess
 import unicodedata
 from pathlib import Path
+
+from stages.vietnamese_letters import drop_vietnamese_marks
 
 from core.registry import register
 
@@ -99,22 +101,35 @@ def _segment_ipa(ipa: str) -> list[str]:
     return phonemes
 
 
+def _to_float(value: str | None) -> float:
+    try:
+        return float(value or 0)
+    except ValueError:
+        return 0.0
+
+
 def load_lexique400(lexicon_path: str | Path) -> dict[str, list[str]]:
     """Load the real Lexique400 database (37-column TSV, tab-separated).
 
     Uses columns `1_Mot` (word) and `3_Phono_IPA` (IPA transcription). See
-    module docstring for the phoneme segmentation approach and the
-    known ~719-word multiple-pronunciation limitation (last-wins policy).
+    module docstring for the phoneme segmentation approach. A word with
+    several pronunciations gets the most frequent one (D83); on a tie, or
+    without the frequency column, the last one in the file.
     """
-    lexicon: dict[str, list[str]] = {}
+    frequency: dict[str, dict[str, float]] = {}  # word -> IPA -> summed frequency
     with open(lexicon_path, encoding="utf-8") as f:
         reader = csv.DictReader(f, delimiter="\t")
         for row in reader:
             ipa = row["3_Phono_IPA"]
             if not ipa:
                 continue
-            lexicon[row["1_Mot"].lower()] = _segment_ipa(ipa)
-    return lexicon
+            by_ipa = frequency.setdefault(row["1_Mot"].lower(), {})
+            total = by_ipa.pop(ipa, 0.0) + _to_float(row.get("10_FreqMot"))
+            by_ipa[ipa] = total  # popped first, so the last entry read stays last
+    return {
+        word: _segment_ipa(max(reversed(by_ipa), key=by_ipa.__getitem__))
+        for word, by_ipa in frequency.items()
+    }
 
 
 _load_lexique400 = load_lexique400  # kept: older call sites/tests use the private name
@@ -183,6 +198,7 @@ class LexiqueEspeakG2P:
         # "allez-y": espeak-ng reads a final "-y" as the letter's name
         # ("i grec"); "-i" gives the right sounds, liaison included.
         word = re.sub(r"-y$", "-i", word, flags=re.IGNORECASE)
+        word = drop_vietnamese_marks(word)  # "Nguyễn" would be spelled out (D85)
         try:
             result = subprocess.run(
                 ["espeak-ng", "-v", "fr", "--ipa=1", "-q", word],

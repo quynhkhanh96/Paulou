@@ -9,7 +9,7 @@ import type { Sentence } from "./types";
 import { useHealth } from "./useHealth";
 
 // The first sentences a newcomer tries. The lesson and the reference voice
-// should agree on them (D81-D84): listen to both before changing one.
+// should agree on them (D82): listen to both before changing one.
 const EXAMPLES = ["Il est six heures, tout est fermé.", "Vous avez l'heure, s'il vous plaît ?"];
 const MAX_CHARS = 300;
 

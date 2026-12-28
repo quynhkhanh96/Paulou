@@ -111,3 +111,16 @@ def test_cache_persists_across_provider_instances(tmp_path):
 
     assert stub2.call_count == 0  # served from disk, never touched stub2
     assert audio == b"AUDIO:Bonjour:1.0"
+
+def test_audio_without_timings_is_not_stored(tmp_path):
+    # D85: an old entry would hide a later fix of the timing code.
+    class NoTimings(_CountingStubProvider):
+        def synthesize(self, text, rate=1.0):
+            return super().synthesize(text, rate)[0], []
+
+    stub = NoTimings()
+    cache = CachingTTSProvider(stub, cache_dir=tmp_path)
+
+    assert cache.synthesize("Louis XIV") == cache.synthesize("Louis XIV")
+    assert stub.call_count == 2
+    assert list(tmp_path.iterdir()) == []

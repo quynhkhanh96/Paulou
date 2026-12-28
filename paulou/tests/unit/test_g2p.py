@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from stages.chunk_analyzer.g2p.lexique_espeak import LexiqueEspeakG2P, _load_lexicon, _parse_espeak_ipa
+from stages.chunk_analyzer.g2p.lexique_espeak import LexiqueEspeakG2P, _load_lexicon, _parse_espeak_ipa, load_lexique400
 
 FIXTURE_LEXICON = Path(__file__).parent.parent / "fixtures" / "g2p_golden.tsv"
 
@@ -88,6 +88,15 @@ def test_espeak_fallback_output_has_no_stress_marks():
 
 
 @espeak_installed
+def test_a_vietnamese_name_is_not_spelled_out():
+    # D85: "Nguyễn" came out as "n, g, u, y, lettre 1EC5, n".
+    g2p = LexiqueEspeakG2P(FIXTURE_LEXICON)
+    assert g2p.phonemize("Nguyễn") == g2p.phonemize("Nguyen")
+    assert len(g2p.phonemize("Nguyễn")[0]) < 9
+    assert g2p.phonemize("Señor") != g2p.phonemize("Senor")  # "ñ" is kept: read well as it is
+
+
+@espeak_installed
 def test_espeak_fallback_never_raises_for_unknown_word():
     # Codebase Conventions: phonemize() must never raise for "word not
     # found" — falling back to eSpeak is the designed behavior.
@@ -115,6 +124,31 @@ def test_espeak_not_found_gives_actionable_error(monkeypatch):
         g2p.phonemize("xylophone")
 
 
+# --- Several pronunciations for one spelling (D83) -------------------------
+
+
+def _lexique(tmp_path, *rows, header="1_Mot\t3_Phono_IPA\t10_FreqMot"):
+    path = tmp_path / "lexique.tsv"
+    path.write_text("\n".join([header, *rows]) + "\n", encoding="utf-8")
+    return load_lexique400(path)
+
+
+def test_the_most_frequent_pronunciation_wins_whatever_the_order(tmp_path):
+    # Found on "Il est six heures": the noun (east) came last and replaced the verb.
+    assert _lexique(tmp_path, "est\tɛ\t9000", "est\tɛst\t20")["est"] == ["ɛ"]
+    assert _lexique(tmp_path, "est\tɛst\t20", "est\tɛ\t9000")["est"] == ["ɛ"]
+
+
+def test_entries_with_the_same_pronunciation_add_up(tmp_path):
+    rows = ("mot\ta\t4", "mot\tb\t5", "mot\ta\t4")  # e.g. a verb and an auxiliary
+    assert _lexique(tmp_path, *rows)["mot"] == ["a"]
+
+
+def test_without_a_usable_frequency_the_last_entry_wins(tmp_path):
+    assert _lexique(tmp_path, "mot\ta\t", "mot\tb\t?")["mot"] == ["b"]
+    assert _lexique(tmp_path, "mot\ta", "mot\tb", header="1_Mot\t3_Phono_IPA")["mot"] == ["b"]
+
+
 # --- Real Lexique400 database (Decision Log D30) ---------------------------
 # 33MB, not committed to the repo (.gitignore) — skipped automatically if
 # the file isn't present at the expected path. Download separately.
@@ -133,6 +167,12 @@ def test_from_lexique400_loads_known_words():
     phonemes, source = g2p.phonemize("bonjour")
     assert phonemes == ["b", "ɔ̃", "ʒ", "u", "ʁ"]
     assert source == "dict"
+
+
+@lexique400_available
+def test_from_lexique400_reads_est_as_the_verb():
+    g2p = LexiqueEspeakG2P.from_lexique400(LEXIQUE400_PATH)
+    assert g2p.phonemize("est") == (["ɛ"], "dict")  # not /ɛst/, the noun (D83)
 
 
 @lexique400_available

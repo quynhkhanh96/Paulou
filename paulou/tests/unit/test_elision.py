@@ -33,3 +33,7 @@ def test_typographic_apostrophe_does_not_match():
     # Only the straight ASCII apostrophe (U+0027) is recognized — matches
     # what spaCy's French tokenizer actually produces (verified empirically).
     assert detect_elision("l\u2019") is None  # U+2019 RIGHT SINGLE QUOTATION MARK
+
+
+def test_c_cedilla_before_a_vowel_is_an_elision():
+    assert detect_elision("ç'") == ["s"]  # "ç'a été" (D84)
